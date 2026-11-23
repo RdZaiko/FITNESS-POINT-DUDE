@@ -15,10 +15,15 @@ const nextConfig = {
   async redirects() {
     const legacySections = [
       "/about", "/contact", "/courses/:path*", "/teachers", "/leaderboard",
-      "/dashboard/:path*", "/login", "/register", "/api/:path*",
+      "/dashboard/:path*", "/login", "/register",
+    ];
+    const legacyApiRoutes = [
+      "/api/demo-session", "/api/logout", "/api/materials/:path*",
+      "/api/teacher/:path*", "/api/mux/:path*", "/api/profile",
     ];
     return [
       ...legacySections.map((source) => ({ source, destination: "/", permanent: false })),
+      ...legacyApiRoutes.map((source) => ({ source, destination: "/", permanent: false })),
       { source: "/dashboard", destination: "/", permanent: false },
       { source: "/courses", destination: "/", permanent: false },
     ];
