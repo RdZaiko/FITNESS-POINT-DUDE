@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Activity, CalendarCheck2, CreditCard, Dumbbell, LayoutDashboard, LogOut, Menu, Users, X } from "lucide-react";
+import { Activity, CalendarCheck2, CreditCard, Dumbbell, LayoutDashboard, LogOut, Menu, Trophy, Users, X, Weight } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 const links = [
@@ -12,6 +12,8 @@ const links = [
   ["Attendance", "/admin/attendance", CalendarCheck2],
   ["Fees", "/admin/fees", CreditCard],
   ["Payment history", "/admin/payments", Activity],
+  ["Challenges", "/admin/challenges", Trophy],
+  ["Score review", "/admin/scores", Weight],
 ] as const;
 
 export function AdminShell({ children, email }: { children: React.ReactNode; email: string }) {

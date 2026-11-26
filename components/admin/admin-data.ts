@@ -4,12 +4,14 @@ export type GymMember = {
   full_name: string;
   phone_e164: string;
   email: string | null;
+  birth_date?: string | null;
   joined_on: string;
   membership_plan: string;
   membership_start: string | null;
   membership_end: string | null;
   status: "active" | "inactive" | "archived";
   notes: string;
+  has_login?: boolean;
 };
 
 export type Fee = {
@@ -52,9 +54,16 @@ export function downloadCsv(filename: string, rows: string[][]) {
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  // Let the browser start the download before releasing its object URL.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function csvContent(rows: string[][]) {
-  return rows.map((row) => row.map((cell) => `"${String(cell ?? "").replaceAll('"', '""')}"`).join(",")).join("\r\n");
+  return rows.map((row) => row.map((cell) => {
+    const value = String(cell ?? "");
+    // Spreadsheet applications may evaluate formula-like values even inside
+    // quoted CSV cells. Prefix them so exported member-controlled text stays inert.
+    const safeValue = /^[\u0000-\u0020\uFEFF]*[=+\-@]/.test(value) ? `'${value}` : value;
+    return `"${safeValue.replaceAll('"', '""')}"`;
+  }).join(",")).join("\r\n");
 }

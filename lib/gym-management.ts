@@ -10,12 +10,16 @@ export const memberSchema = z.object({
   full_name: z.string().trim().min(2).max(120),
   phone_e164: z.string().trim().regex(/^\+[1-9]\d{7,14}$/, "Use international format, for example +919876543210."),
   email: z.union([z.string().trim().email().max(254), z.literal("")]).optional().transform((value) => value || null),
+  birth_date: z.union([dateField, z.literal(""), z.null()]).optional().transform((value) => value || null),
   joined_on: dateField,
   membership_plan: z.string().trim().min(2).max(80),
   membership_start: z.union([dateField, z.literal("")]).optional().transform((value) => value || null),
   membership_end: z.union([dateField, z.literal("")]).optional().transform((value) => value || null),
   status: z.enum(["active", "inactive", "archived"]).default("active"),
   notes: z.string().max(2000).default(""),
+}).refine((member) => !member.birth_date || member.birth_date <= getIndiaDate(), {
+  path: ["birth_date"],
+  message: "Birth date cannot be in the future.",
 });
 
 export const feeSchema = z.object({
@@ -43,6 +47,35 @@ export const paymentSchema = z.object({
   message: "Payment date cannot be in the future.",
 });
 
+export const feeCorrectionSchema = z.object({
+  id: z.string().uuid(),
+  description: z.string().trim().min(2).max(120),
+  amount: z.number().positive().max(10000000),
+  due_date: dateField,
+  reason: z.string().trim().min(3).max(500),
+});
+
+export const paymentCorrectionSchema = z.object({
+  id: z.string().uuid(),
+  amount: z.number().positive().max(10000000),
+  payment_method: z.enum(["cash", "upi", "card", "bank_transfer", "other"]),
+  reference: z.string().max(120).default(""),
+  paid_on: dateField,
+  reason: z.string().trim().min(3).max(500),
+}).refine((payment) => payment.paid_on <= getIndiaDate(), {
+  path: ["paid_on"], message: "Payment date cannot be in the future.",
+});
+
+export const challengeSchema = z.object({
+  name: z.string().trim().min(3).max(120),
+  description: z.string().max(4000).default(""),
+  starts_on: dateField,
+  ends_on: dateField,
+  rules: z.string().max(4000).default(""),
+  rewards: z.string().max(1000).default(""),
+  status: z.enum(["draft", "published", "closed"]).default("draft"),
+}).refine(challenge => challenge.ends_on >= challenge.starts_on, { path: ["ends_on"], message: "End date must be on or after the start date." });
+
 export type GymMember = z.infer<typeof memberSchema> & {
   id: string;
   member_code: string;
@@ -61,6 +94,23 @@ export function getIndiaDate(date = new Date()) {
     month: "2-digit",
     day: "2-digit",
   }).format(date);
+}
+
+/** Returns an inclusive membership end date, clamping month-end starts safely. */
+export function membershipExpiryDate(startDate: string, durationMonths: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !Number.isInteger(durationMonths) || durationMonths < 1 || durationMonths > 60) {
+    throw new Error("A valid start date and membership duration are required.");
+  }
+  const [year, month, day] = startDate.split("-").map(Number);
+  const validStart = new Date(Date.UTC(year, month - 1, day));
+  if (validStart.toISOString().slice(0, 10) !== startDate) {
+    throw new Error("A valid start date and membership duration are required.");
+  }
+  const zeroBasedMonth = month - 1 + durationMonths;
+  const targetYear = year + Math.floor(zeroBasedMonth / 12);
+  const targetMonth = zeroBasedMonth % 12;
+  const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(targetYear, targetMonth, Math.min(day, lastDay))).toISOString().slice(0, 10);
 }
 
 export function feeStatus(amount: number, amountPaid: number, dueDate: string, today: string) {

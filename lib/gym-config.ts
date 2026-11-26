@@ -1,47 +1,46 @@
 /**
  * Central client configuration for FITNESS POINT DUDE.
- * Hours, prices, and facilities are client-supplied suggestions and require
- * owner approval before publication. Keep this file as the single edit point.
+ * Owner-confirmed public business information. Keep this file as the single
+ * source of truth for public contact, schedule, pricing, and services.
  */
 export const gym = {
   name: "FITNESS POINT DUDE",
   tagline: "Transform Your Body, Transform Your Life.",
   description:
-    "Fitness Point Dude is a modern fitness destination dedicated to helping people achieve their fitness goals. Whether you want to lose weight, build muscle, increase strength, or improve your overall fitness, we provide a motivating environment and professional fitness guidance to help you transform your body.",
+    "Fitness Point Dude is a gym in Shahbad Dairy, Rohini, Delhi, with training options for weight loss, weight gain, strength, and general fitness goals.",
   brandColors: { background: "#080808", text: "#FFFFFF", accent: "#E50914" },
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "https://fitnesspointdude.com",
   logoUrl: "/fitness-mark.svg", // Existing project gym mark; replace with the official logo if supplied.
-  phone: "+918851320897",
-  phoneDisplay: "+91 8851320897",
+  phone: "+919911474644",
+  phoneDisplay: "+91 99114 74644",
   alternatePhone: "+917982467191",
   alternatePhoneDisplay: "+91 79824 67191",
-  whatsappNumber: "918851320897",
-  whatsappUrl: "https://wa.me/918851320897",
-  whatsappQrFallback: "https://wa.me/qr/PHZY35XJHRZND1",
-  email: "tp995386@gmail.com",
-  address: "FITNESS POINT DUDE, D-4/37, Shahbad Dairy, Near Hanuman Mandir, New Delhi, Delhi - 110042, India.",
+  whatsappNumber: "919911474644",
+  whatsappUrl: "https://wa.me/919911474644",
+  email: "fitnesspointdudeofficial@gmail.com",
+  address: "C-14/19, Near Mother Dairy, Shahbad Dairy, Prahladpur, Rohini, Delhi, 110042",
   addressLines: [
-    "FITNESS POINT DUDE",
-    "D-4/37, Shahbad Dairy",
-    "Near Hanuman Mandir",
-    "New Delhi, Delhi - 110042, India",
+    "C-14/19, Near Mother Dairy",
+    "Shahbad Dairy, Prahladpur",
+    "Rohini, Delhi - 110042",
   ],
-  directionsUrl: "https://goo.gl/maps/RNS1ZDiQMZiDDwBm6?g_st=ac",
-  // Address search embed; relies on the full client-supplied address and invents no coordinates.
-  mapEmbedUrl: `https://www.google.com/maps?q=${encodeURIComponent("FITNESS POINT DUDE, D-4/37, Shahbad Dairy, Near Hanuman Mandir, New Delhi, Delhi - 110042, India")}&output=embed`,
-  openingHoursStatus: "Confirmed opening hours",
+  directionsUrl: "https://maps.app.goo.gl/EiVEYcBnqtrH2voVA?g_st=ac",
+  mapEmbedUrl: `https://www.google.com/maps?q=${encodeURIComponent("Fitness Point Dude, C-14/19, near Mother Dairy, Shahbad Dairy, Prahladpur, Rohini, Delhi, 110042")}&output=embed`,
+  openingHoursStatus: "Weekly schedule confirmed by the gym",
   openingHours: [
-    { days: "Monday–Saturday", time: "5:00 AM – 10:00 PM" },
-    { days: "Sunday", time: "6:00 AM – 12:00 PM" },
+    { days: "Morning training", time: "5:00 AM – 10:00 AM" },
+    { days: "Special personal training", time: "10:00 AM – 12:00 PM" },
+    { days: "Evening training", time: "4:00 PM – 10:00 PM" },
+    { days: "Sunday", time: "CLOSED — WEEKLY OFF" },
   ],
-  weeklyOff: "No weekly off — open all 7 days",
-  pricingStatus: "Confirmed membership prices",
-  freeTrialStatus: "Not confirmed",
+  weeklyOff: "Sunday — CLOSED",
+  pricingStatus: "Membership plans confirmed by the gym",
+  freeTrialStatus: "2 days free trial",
   membershipPlans: [
-    { id: "1-month", name: "1 Month", duration: "1 month", price: 999, description: "A one-month membership option." },
-    { id: "3-month", name: "3 Months", duration: "3 months", price: 2499, description: "A three-month membership option." },
-    { id: "6-month", name: "6 Months", duration: "6 months", price: 4499, description: "A six-month membership option." },
-    { id: "12-month", name: "12 Months", duration: "12 months", price: 7999, description: "A twelve-month membership option." },
+    { id: "1-month", name: "1 Month", duration: "1 month", months: 1, price: 999, bonusMonths: 0, description: "One month of membership." },
+    { id: "3-month", name: "3 Months", duration: "3 months", months: 3, price: 2999, bonusMonths: 0, description: "Three months of membership." },
+    { id: "6-month", name: "6 Months", duration: "8 months total", months: 8, price: 3999, bonusMonths: 2, description: "Six paid months plus 2 bonus months free." },
+    { id: "12-month", name: "1 Year", duration: "15 months total", months: 15, price: 7999, bonusMonths: 3, description: "Twelve paid months plus 3 bonus months free." },
   ],
   // All existing facilities are approved and confirmed by the gym owner.
   facilitiesStatus: "All 10 facilities confirmed by the gym owner",
@@ -57,11 +56,23 @@ export const gym = {
     { name: "Workout Guidance", description: "Guidance to help plan a workout routine." },
     { name: "Body Transformation Guidance", description: "Support for working toward personal fitness goals." },
   ],
+  services: [
+    { name: "Free Consultation", description: "Discuss your goals and next steps with the gym team." },
+    { name: "Free Diet & Nutrition Plan", description: "Ask the team for guidance to support your training goals." },
+    { name: "2 Days Free Trial", description: "Try the gym for two days; contact the team to arrange your visit." },
+    { name: "Group Exercise", description: "Join group exercise sessions at the gym." },
+    { name: "Personal Training with Trainer", description: "Ask the team about one-to-one training availability." },
+    { name: "Weight Gain and Weight Loss Training", description: "Training options can support weight gain and weight loss goals." },
+    { name: "Hygiene and Cleanliness", description: "A clean training environment for your gym routine." },
+    { name: "High Intensity Workout", description: "Ask the team about high-intensity workout options." },
+    { name: "Cardio Workout", description: "Cardio training options to support endurance and movement." },
+    { name: "Special Events and Offers", description: "Ask about current gym events and available offers." },
+  ],
   programs: [
-    { name: "Weight Loss Program", description: "Training ideas for a weight-loss goal." },
+    { name: "Weight Loss Program", description: "Training options that can support a weight-loss goal." },
+    { name: "Weight Gain Program", description: "Training options that can support a weight-gain goal." },
     { name: "Muscle Building Program", description: "Resistance training focused on muscle building." },
     { name: "Strength Training", description: "Build strength through progressive training." },
-    { name: "Fat Loss Training", description: "A training focus for visitors with fat-loss goals." },
     { name: "Cardio Training", description: "Cardio sessions centered on endurance and movement." },
     { name: "Personal Training", description: "Ask the team about one-to-one coaching availability." },
     { name: "Body Transformation Program", description: "Discuss a training approach for your goals." },
@@ -71,24 +82,14 @@ export const gym = {
   ],
   trainers: [
     {
-      name: "Prince",
-      age: "18 Years",
-      experience: "5 Years",
-      achievement: "Gold Medal Awarded",
-      specializations: ["Strength Training", "Muscle Building", "Body Transformation", "Fitness Guidance"],
-      photo: "photo-1581009146145-b5ef050c2e1e", // Representative stock image only; not Prince.
-    },
-    {
-      name: "Ajay",
-      age: "18 Years",
-      experience: "5 Years",
-      achievement: "Diamond Medal Awarded",
-      specializations: ["Strength Training", "Muscle Building", "Fitness Training", "Body Transformation"],
-      photo: "photo-1567013127542-490d757e51fc", // Representative stock image only; not Ajay.
+      name: "Sonu Bhatia",
+      photo: "/images/gym-trainer-sonu.jpg",
+      experience: "5+ Years Experience",
+      expertise: ["Chest Training", "Back Training", "Deadlift & Strength Training", "Workout Guidance"],
     },
   ],
   social: {
-    youtube: "https://youtube.com/@divine_signal_vault?si=Aqd6nB0F3oigyIaj",
+    instagram: "https://www.instagram.com/fitness_point_dude?lqvp=OHVqMG0tNjFsa3I0",
   },
 } as const;
 

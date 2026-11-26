@@ -42,7 +42,18 @@ Apply this file once, in the project confirmed in Step 1:
 
 This migration creates the gym management tables, the fee-balance view, Row Level Security policies, and the database payment-recording function. It has not been applied automatically by this website.
 
-## 5. Verify the tables and view
+## 5. Apply the later gym portal migrations only if they are still pending
+
+The original migration `202611220001_gym_management.sql` creates the member, attendance, fee and payment tables. The live project owner has previously confirmed that this migration was applied. **Do not run it again.** The current code also has two newer migrations, which must be reviewed and applied in order if they are not already present:
+
+1. `supabase/migrations/202611230001_gym_admin_scaling.sql` adds shared admin API rate limiting, dashboard aggregates, reports and stable pagination functions.
+2. `supabase/migrations/202611260001_gym_portal_and_audit.sql` adds member logins/profiles, scores and consent, challenges, staff-reviewed attendance requests, and reversible financial corrections with an audit log.
+
+Before applying either file, confirm with the project owner whether it has already been applied. Do not paste a migration twice: the migrations create policies and a private schema, and are not designed as repeatable dashboard scripts. If both are pending, apply the complete 23 migration first, verify its success, then apply the complete 26 migration. Take a Supabase backup/restore point first if the project plan supports it. These migrations are additive and do not delete or rewrite existing member, attendance, fee, or payment rows, but they do add columns, tables, views, policies and functions. Stop and review any SQL error before retrying.
+
+The portal migration also expects PostgreSQL 15+ for the existing security-invoker view. Do not apply it to a lower version.
+
+## 6. Verify the tables and view
 
 In the same project’s **SQL Editor**, open a new query, paste the following read-only check, and click **Run**:
 
@@ -92,7 +103,7 @@ order by c.relname;
 
 Expected policy names are `gym_admins_read_self`, `gym_members_admin_all`, `gym_attendance_admin_all`, `gym_fees_admin_all`, and `gym_payments_admin_all`. If a table is missing, RLS is false, or its policy is missing, stop before using the portal and review the migration result.
 
-## 6. Create the first administrator account
+## 7. Create the first administrator account
 
 Create an account directly in Supabase so public sign-ups can stay disabled:
 
@@ -117,23 +128,25 @@ Creating an Auth user alone does **not** grant gym access. Add only the intended
 
 Only allow-list accounts you trust. An account not listed in `gym_admins` cannot enter the management portal, even if it can authenticate.
 
-## 7. Set the website’s Supabase environment variables in Hostinger
+## 8. Set the website’s Supabase environment variables in Hostinger
 
 The app needs these variable **names**:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 
+Member account creation also requires the server-only variable `SUPABASE_SERVICE_ROLE_KEY`. It must be configured as a private/server environment variable in Hostinger; it must never use a `NEXT_PUBLIC_` name or appear in browser code. Without it, admins can manage member records but cannot create or reset member login passwords.
+
 To set them without putting them in code:
 
 1. In Supabase, open **Project Settings → API**. Copy the project URL and the **publishable** key for this same project. Do not use a `service_role` or secret key in a `NEXT_PUBLIC_` variable.
 2. In Hostinger hPanel, open **Websites**, select the Fitness Point Dude site, and open its **Node.js** app settings. Find **Environment variables** (the exact menu label can vary by hPanel version).
-3. Add the two names above, using the corresponding values copied from the same Supabase project. Do not add quotation marks or spaces around the values.
+3. Add the two public configuration names above, using the corresponding values copied from the same Supabase project. Add `SUPABASE_SERVICE_ROLE_KEY` as a separate private/server variable using the service-role/secret key from the same project. Do not put that key in a `NEXT_PUBLIC_` variable, a screenshot, chat, or source file. Do not add quotation marks or spaces around the values.
 4. Save the settings, then use Hostinger’s **Restart** or **Redeploy** action so the running app picks them up. If Hostinger builds from GitHub, a new build may be needed after environment variables change.
 
 These two values are public client configuration, but still avoid posting them in screenshots or messages. Never add a Supabase secret/service-role key to browser-visible settings.
 
-## 8. Test the login and management portal
+## 9. Test the login and management portal
 
 After Hostinger has restarted or redeployed the site:
 
@@ -144,11 +157,13 @@ After Hostinger has restarted or redeployed the site:
 5. Sign out and try signing in with an account that is not in `gym_admins`; it should be denied access.
 6. When testing payment entry, a date after today (India time) should be rejected with **“Payment date cannot be in the future.”** The server and database operation both enforce this rule.
 
-7. In **Members**, add a test member, open their details, edit the record, search for them, and archive them. Archiving preserves their history; it is not a permanent database deletion.
-8. In **Attendance**, mark a member present once, confirm a second check-in is blocked, and try the daily, weekly, and monthly reports and CSV download. Use **Correct** only to remove a mistaken row so you can record the intended check-in.
-9. In **Fees**, add a fee and record a partial payment. Confirm that the remaining balance is correct, then open the WhatsApp reminder. WhatsApp shows a prefilled message for you to review and send; the website does not send it automatically.
+7. In **Members**, add a test member, open their details, edit the record, search for them, and archive them. Archiving preserves their history; it is not a permanent database deletion. Use a controlled test member, not real customer information, when testing.
+8. Admins can create or reset a member login from the member row. Share the temporary password privately and have the member change it. Public registration remains disabled.
+9. In **Attendance**, mark a member present once, confirm a second check-in is blocked, and try the daily, weekly, and monthly reports and CSV download. Use **Correct** only to remove a mistaken row so you can record the intended check-in. Member camera/location requests remain pending until staff physically verify the member; browser GPS and camera permission do not establish gym presence or clothing compliance.
+10. In **Fees**, add a fee and record a partial payment. Confirm that the remaining balance is correct, then open the WhatsApp reminder. WhatsApp shows a prefilled message for you to review and send; the website does not send it automatically. Financial corrections and voids require a reason and remain in the audit history.
+11. Review a test workout score before approving it. Public leaderboard entries require both approval and the member's opt-in consent. Test challenge creation, joining and member progress with test accounts.
 
-## 9. Deploy safely with Hostinger
+## 10. Deploy safely with Hostinger
 
 These instructions are for the existing **Hostinger Node.js Web App** deployment, not static hosting:
 
@@ -162,20 +177,23 @@ These instructions are for the existing **Hostinger Node.js Web App** deployment
 
 Do not use **static export** for this project: the admin pages and API routes need a running Next.js Node.js server. Do not deploy from an unreviewed local checkout. Publishing code to GitHub or starting a Hostinger deployment requires your approval.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 - **“Gym management is not configured” or the login cannot connect:** check that both environment-variable names are present in Hostinger and that their values belong to the same Supabase project. Save the settings and restart/rebuild the Node.js app.
 - **“Check the Supabase migration” or missing table/view:** confirm you are in the right Supabase project and applied `202611220001_gym_management.sql`. Re-run the table/view and RLS checks above; do not apply the unrelated classroom migrations for gym setup.
 - **Correct email/password still cannot enter:** in **Authentication → Users**, confirm the user exists and their email is confirmed; then verify the exact same user's UID is in `public.gym_admins`.
 - **“Not authorized” or empty lists after login:** verify the account is allow-listed and that every gym table has RLS enabled with the expected policy. Do not make tables public to fix this.
 - **A future payment date is rejected:** use today or an earlier date in India time. Future payments are intentionally blocked by the app and database function.
+- **Member account creation says setup is unavailable:** confirm `SUPABASE_SERVICE_ROLE_KEY` is present as a private Hostinger server variable and belongs to the same Supabase project. Never expose it in browser-visible settings or messages.
+- **Admin APIs say protection is not configured:** confirm the 23 migration is applied before the 26 migration. The shared rate limiter is intentionally required for administrative APIs.
+- **Member portal/challenges/leaderboard say setup is pending:** verify whether the 26 migration was applied once, after the 23 migration. Do not rerun either migration; inspect the Supabase error and existing schema first.
 - **Port 3000 is busy during local preview:** close the other development-server window before starting another local server. Hostinger uses its assigned Node.js port and does not need your Windows port 3000.
 - **Hostinger says no output folder exists:** check that the app is configured as a managed Next.js/Node.js app, that the build command is `pnpm run build`, and that no static-export or custom output-folder setting is enabled. This app produces `.next` and must run with `pnpm start`.
 
 ## What this setup does not do
 
 - It does not apply the migration or create users automatically; you perform those actions in the Supabase dashboard.
-- It does not configure email invitations, password reset, or self-service admin registration. Create the first admin using the dashboard steps above.
+- It does not configure email invitations, self-service admin registration, or automated account recovery. Admins issue or reset member passwords from the Members page and share temporary passwords privately.
 - Monthly charges are added manually from **Fees**; no automatic recurring charge or scheduled WhatsApp message is configured.
 - Deleting a member in the portal archives the record so attendance and payment history are retained.
 - Supabase login and data features cannot be fully verified until the migration is applied and the Hostinger environment variables are set.

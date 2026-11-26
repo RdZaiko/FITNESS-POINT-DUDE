@@ -54,7 +54,9 @@
     ".next-fitness-preview/types/**/*.ts",
     ".next-fitness-preview/dev/types/**/*.ts",
     ".next-fitness-build/types/**/*.ts",
-    ".next-fitness-build/dev/types/**/*.ts"
+    ".next-fitness-build/dev/types/**/*.ts",
+    ".next-wasm-verification/types/**/*.ts",
+    ".next-wasm-verification/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

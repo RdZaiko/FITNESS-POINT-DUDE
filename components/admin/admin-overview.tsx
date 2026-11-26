@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Activity, ArrowRight, CalendarCheck2, CreditCard, IndianRupee, Users } from "lucide-react";
 import { apiJson, inr } from "@/components/admin/admin-data";
 
-type Overview = { members: number; activeMembers: number; archivedMembers: number; attendanceToday: number; pendingFees: number; overdueFees: number; outstanding: number; paidFees: number; collectedToday: number; today: string };
+type Overview = { members: number; activeMembers: number; pastMembers: number; archivedMembers: number; attendanceToday: number; pendingFees: number; overdueFees: number; outstanding: number; paidFees: number; collectedToday: number; today: string };
 
 export function AdminOverview() {
   const [data, setData] = useState<Overview | null>(null);
@@ -15,8 +15,12 @@ export function AdminOverview() {
     <div className="admin-page-heading"><div><p className="admin-kicker">FITNESS POINT DUDE · ADMIN</p><h1>Good day. Let’s get moving.</h1><p>Here’s the gym at a glance{data?` · ${new Date(`${data.today}T12:00:00`).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long"})}`:"."}</p></div><Link href="/admin/members" className="admin-button admin-button-primary"><Users size={16}/> Manage members</Link></div>
     {error&&<div className="admin-notice admin-notice-error" role="alert">{error}</div>}
     <div className="admin-stat-grid">
-      <Stat icon={<Users/>} label="Total members" value={data?.members} detail={`${data?.activeMembers??"—"} active · ${data?.archivedMembers??"—"} archived`} accent="red"/>
-      <Stat icon={<CalendarCheck2/>} label="Check-ins today" value={data?.attendanceToday} detail="Manual attendance" accent="blue"/>
+      <Stat icon={<Users/>} label="Active members" value={data?.activeMembers} detail="Current active roster" accent="red"/>
+      <Stat icon={<Users/>} label="Past members" value={data?.pastMembers} detail={`${data?.archivedMembers??"—"} archived`} accent="blue"/>
+      <Stat icon={<CalendarCheck2/>} label="Present today" value={data?.attendanceToday} detail="India local date" accent="blue"/>
+      <Stat icon={<CreditCard/>} label="Paid fees" value={data?.paidFees} detail="Fully settled invoices" accent="green"/>
+      <Stat icon={<CreditCard/>} label="Pending fees" value={data?.pendingFees} detail="Not yet overdue" accent="amber"/>
+      <Stat icon={<CreditCard/>} label="Overdue fees" value={data?.overdueFees} detail="Past due date" accent="red"/>
       <Stat icon={<IndianRupee/>} label="Collected today" value={data?inr(data.collectedToday):undefined} detail="Recorded payments" accent="green"/>
       <Stat icon={<CreditCard/>} label="Outstanding fees" value={data?inr(data.outstanding):undefined} detail={`${data?.overdueFees??"—"} overdue · ${data?.pendingFees??"—"} pending`} accent="amber"/>
     </div>

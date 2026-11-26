@@ -1,0 +1,13 @@
+"use client";
+
+import { useEffect,useState } from "react";
+import { apiJson } from "@/components/admin/admin-data";
+
+type Score={id:string;exercise:string;score_kg:number;recorded_on:string;member:{member_code:string;full_name:string}|null};
+export function ScoreReviewManager(){
+ const[rows,setRows]=useState<Score[]>([]);const[error,setError]=useState("");const[busy,setBusy]=useState("");
+ async function load(){try{const result=await apiJson<{scores:Score[]}>("/api/admin/scores");setRows(result.scores);setError("");}catch(e){setError((e as Error).message);}}
+ useEffect(()=>{void Promise.resolve().then(load);},[]);
+ async function review(row:Score,decision:"approved"|"rejected"){if(!window.confirm(`${decision==="approved"?"Approve":"Reject"} ${row.exercise.replaceAll("_"," ")} score (${row.score_kg} kg) for ${row.member?.full_name??"member"}?`))return;setBusy(row.id);setError("");try{await apiJson("/api/admin/scores",{method:"PATCH",body:JSON.stringify({id:row.id,decision,note:decision==="approved"?"Reviewed by gym administrator":"Not verified by gym administrator"})});await load();}catch(e){setError((e as Error).message);}finally{setBusy("");}}
+ return <><div className="admin-page-heading"><div><p className="admin-kicker">MEMBER PROGRESS</p><h1>Score review</h1><p>Verify scores before they become eligible for member-selected public sharing.</p></div></div>{error&&<div className="admin-notice admin-notice-error" role="alert">{error}</div>}<section className="admin-panel admin-table-panel"><div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Member</th><th>Lift</th><th>Score</th><th>Date</th><th>Review</th></tr></thead><tbody>{rows.length===0?<tr><td colSpan={5} className="admin-table-empty">No scores waiting for review.</td></tr>:rows.map(row=><tr key={row.id}><td>{row.member?.full_name??"Member"}<small>{row.member?.member_code}</small></td><td>{row.exercise.replaceAll("_"," ")}</td><td>{Number(row.score_kg).toLocaleString("en-IN")} kg</td><td>{row.recorded_on}</td><td><div className="admin-row-actions"><button className="admin-button admin-button-primary admin-button-small" disabled={busy===row.id} onClick={()=>void review(row,"approved")}>Approve</button><button className="admin-button admin-button-quiet admin-button-small" disabled={busy===row.id} onClick={()=>void review(row,"rejected")}>Reject</button></div></td></tr>)}</tbody></table></div><p className="admin-table-footnote">Approval records the reviewing administrator and time. Approval alone does not publish a score; the member must opt in separately.</p></section></>;
+}

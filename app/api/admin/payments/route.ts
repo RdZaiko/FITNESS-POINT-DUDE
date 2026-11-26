@@ -1,35 +1,30 @@
 import { NextResponse } from "next/server";
-import { paymentSchema } from "@/lib/gym-management";
+import { z } from "zod";
+import { paymentCorrectionSchema, paymentSchema } from "@/lib/gym-management";
 import { databaseError, invalidRequest, requireGymAdminResponse } from "@/lib/gym-admin-api";
+import { isPaymentCursor, parseCursor, parsePageRequest } from "@/lib/gym-pagination";
 
 export async function GET(request: Request) {
   const { admin, response } = await requireGymAdminResponse(request);
   if (response || !admin) return response;
   const params = new URL(request.url).searchParams;
-  let query = admin.supabase.from("gym_payments").select("id,fee_id,amount,payment_method,paid_on,paid_at,reference,recorded_by").order("paid_on", { ascending: false }).order("paid_at", { ascending: false }).limit(1000);
+  const page = parsePageRequest(params);
+  const cursor = parseCursor(params, isPaymentCursor);
+  if (cursor === false) return invalidRequest();
   const from = params.get("from");
   const to = params.get("to");
-  if (from) query = query.gte("paid_on", from);
-  if (to) query = query.lte("paid_on", to);
-  const { data: payments, error } = await query;
-  if (error) return databaseError();
-
-  const feeIds = [...new Set((payments ?? []).map((payment) => payment.fee_id))];
-  const { data: fees, error: feeError } = feeIds.length
-    ? await admin.supabase.from("gym_fees").select("id,member_id,description").in("id", feeIds)
-    : { data: [], error: null };
-  if (feeError) return databaseError();
-  const memberIds = [...new Set((fees ?? []).map((fee) => fee.member_id))];
-  const { data: members, error: memberError } = memberIds.length
-    ? await admin.supabase.from("gym_members").select("id,member_code,full_name,phone_e164").in("id", memberIds)
-    : { data: [], error: null };
-  if (memberError) return databaseError();
-  const feeMap = new Map((fees ?? []).map((fee) => [fee.id, fee]));
-  const memberMap = new Map((members ?? []).map((member) => [member.id, member]));
-  return NextResponse.json({ payments: (payments ?? []).map((payment) => {
-    const fee = feeMap.get(payment.fee_id);
-    return { ...payment, fee: fee ? { ...fee, member: memberMap.get(fee.member_id) ?? null } : null };
-  }) });
+  if (from && !paymentSchema.shape.paid_on.safeParse(from).success) return invalidRequest();
+  if (to && !paymentSchema.shape.paid_on.safeParse(to).success) return invalidRequest();
+  if (from && to && from > to) return invalidRequest();
+  const search = params.get("q")?.trim().slice(0, 120) ?? "";
+  const { data, error } = await admin.supabase.rpc("gym_admin_payment_page", {
+    p_search: search, p_from: from || null, p_to: to || null,
+    p_limit: page.pageSize, p_after_paid_at: cursor?.paidAt ?? null,
+    p_after_id: cursor?.id ?? null,
+  });
+  if (error || !data) return databaseError();
+  return NextResponse.json({ payments: data.items ?? [], page: page.page, pageSize: page.pageSize,
+    total: data.total ?? 0, hasMore: data.hasMore ?? false, nextCursor: data.nextCursor ?? null });
 }
 
 export async function POST(request: Request) {
@@ -63,4 +58,53 @@ export async function POST(request: Request) {
   if (error?.code === "42501") return NextResponse.json({ error: "Not authorized." }, { status: 403 });
   if (error) return databaseError();
   return NextResponse.json({ payment_id: data }, { status: 201 });
+}
+
+export async function PATCH(request: Request) {
+  const { admin, response } = await requireGymAdminResponse(request);
+  if (response || !admin) return response;
+  const parsed = paymentCorrectionSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    const future = parsed.error.issues.some(issue => issue.path[0] === "paid_on" && issue.message === "Payment date cannot be in the future.");
+    return NextResponse.json({ error: future ? "Payment date cannot be in the future." : "Please check the correction details and reason." }, { status: 400 });
+  }
+  const { id, ...correction } = parsed.data;
+  const { error } = await admin.supabase.rpc("correct_gym_payment", {
+    p_payment_id: id, p_amount: correction.amount, p_payment_method: correction.payment_method,
+    p_reference: correction.reference, p_paid_on: correction.paid_on, p_reason: correction.reason,
+  });
+  if (error?.code === "42501") return NextResponse.json({ error: "Not authorized." }, { status: 403 });
+  if (error?.code === "22023") return NextResponse.json({ error: error.message }, { status: 400 });
+  if (error) return databaseError();
+  return NextResponse.json({ success: true });
+}
+
+export async function DELETE(request: Request) {
+  const { admin, response } = await requireGymAdminResponse(request);
+  if (response || !admin) return response;
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.id !== "string" || typeof body.reason !== "string") return invalidRequest();
+  const id = z.string().uuid().safeParse(body.id);
+  const reason = z.string().trim().min(3).max(500).safeParse(body.reason);
+  if (!id.success || !reason.success) return invalidRequest();
+  const { error } = await admin.supabase.rpc("void_gym_payment", { p_payment_id: id.data, p_reason: reason.data });
+  if (error?.code === "42501") return NextResponse.json({ error: "Not authorized." }, { status: 403 });
+  if (error?.code === "22023") return NextResponse.json({ error: error.message }, { status: 400 });
+  if (error) return databaseError();
+  return NextResponse.json({ success: true });
+}
+
+export async function PUT(request: Request) {
+  const { admin, response } = await requireGymAdminResponse(request);
+  if (response || !admin) return response;
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.id !== "string" || typeof body.reason !== "string") return invalidRequest();
+  const id = z.string().uuid().safeParse(body.id);
+  const reason = z.string().trim().min(3).max(500).safeParse(body.reason);
+  if (!id.success || !reason.success) return invalidRequest();
+  const { error } = await admin.supabase.rpc("restore_gym_payment", { p_payment_id: id.data, p_reason: reason.data });
+  if (error?.code === "42501") return NextResponse.json({ error: "Not authorized." }, { status: 403 });
+  if (error?.code === "22023") return NextResponse.json({ error: error.message }, { status: 400 });
+  if (error) return databaseError();
+  return NextResponse.json({ success: true });
 }

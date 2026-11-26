@@ -1,9 +1,13 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, CalendarDays, FileText, Video } from "lucide-react";
 import { getUserContext } from "@/lib/auth";
 import { createClient } from "@/lib/local-backend/server";
 import { BatchControls, LessonControls } from "@/components/batch-controls";
+export const instant = false;
+export const metadata = { title: "Batch Details | Learning Room", description: "Lessons and resources for your learning batch." };
 type BatchView={id:string;title:string;grade:string;description:string;status:string};
 type LessonView={id:string;title:string;description:string|null;status:string;duration_minutes:number|null;sort_order:number};
 const demo:Record<string,{title:string;grade:string;description:string;lessons:string[]}>= {
@@ -11,7 +15,16 @@ const demo:Record<string,{title:string;grade:string;description:string;lessons:s
   "physics-12":{title:"Physics that clicks",grade:"Grade 12 · CBSE",description:"Learn from first principles with weekly guided practice.",lessons:["Electric fields and potential","Current electricity: circuit thinking"]},
   "chemistry-11":{title:"Chemistry with a plan",grade:"Grade 11 · CBSE",description:"A structured route through chemistry and revision.",lessons:["Mole concept: a visual guide","Periodic trends that make sense"]},
 };
-export default async function BatchDetails({params}:{params:Promise<{id:string}>}){
+export default function BatchDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+  return <Suspense fallback={<div className="empty-state" role="status">Loading batch…</div>}><BatchDetailsRequest params={params} /></Suspense>;
+}
+
+async function BatchDetailsRequest({ params }: { params: Promise<{ id: string }> }) {
+  await connection();
+  return <BatchDetails params={params} />;
+}
+
+async function BatchDetails({params}:{params:Promise<{id:string}>}){
   const {id}=await params;const user=await getUserContext();let batch:BatchView|null=null;let lessons:LessonView[]=[];
   if(user?.demo&&id in demo){const sample=demo[id];batch={id,title:sample.title,grade:sample.grade,description:sample.description,status:"active"};lessons=sample.lessons.map((title,index)=>({id:`lesson-demo-${index+1}`,title,description:"Sample lesson details.",status:"ready",duration_minutes:18+index*4,sort_order:index}));}
   else{const db=await createClient();if(db&&user){const {data}=await db.from("batches").select("id,title,grade,description,status").eq("id",id).maybeSingle();if(data){batch=data as BatchView;const {data:lessonRows}=await db.from("lessons").select("id,title,status,duration_minutes,sort_order,description").eq("batch_id",id).order("sort_order");lessons=(lessonRows??[]) as LessonView[];}}}

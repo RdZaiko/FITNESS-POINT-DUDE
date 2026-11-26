@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getGymAdmin } from "@/lib/gym-admin";
+import { apiRateLimitResponse } from "@/lib/gym-rate-limit";
 
 export async function requireGymAdminResponse(request?: Request) {
   if (request && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
@@ -23,6 +24,19 @@ export async function requireGymAdminResponse(request?: Request) {
     const admin = await getGymAdmin();
     if (!admin) {
       return { admin: null, response: NextResponse.json({ error: "Please sign in with an authorized gym administrator account." }, { status: 401 }) };
+    }
+
+    // The limit is stored atomically in Postgres so it is shared across Hostinger
+    // instances and restarts. Login itself is handled by Supabase Auth and its
+    // project-level throttles; this protects every authenticated management API.
+    const operation = request && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method) ? "write" : "read";
+    const { data: limitRows, error: limitError } = await admin.supabase.rpc("consume_gym_api_limit", { p_operation: operation });
+    if (limitError) {
+      return { admin: null, response: NextResponse.json({ error: "Gym API protection is not configured. Apply the latest gym management migration." }, { status: 503 }) };
+    }
+    const limit = Array.isArray(limitRows) ? limitRows[0] : limitRows;
+    if (!limit?.allowed) {
+      return { admin: null, response: apiRateLimitResponse(Number(limit?.retry_after) || 60) };
     }
     return { admin, response: null };
   } catch {

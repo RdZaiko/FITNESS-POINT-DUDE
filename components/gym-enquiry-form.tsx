@@ -44,7 +44,7 @@ export function GymEnquiryForm() {
   return <form className="enquiry-form" onSubmit={submit} noValidate>
     <label>Name<input name="name" autoComplete="name" required placeholder="Your name" /></label>
     <label>Phone number<input name="phone" type="tel" autoComplete="tel" inputMode="tel" required placeholder="Your phone number" /></label>
-    <label>Interested membership plan<select name="plan" required defaultValue=""><option value="" disabled>Select a plan or enquiry</option>{gym.membershipPlans.map((plan) => <option key={plan.id} value={plan.name}>{plan.name}</option>)}<option value="Free trial enquiry">Free trial enquiry</option><option value="General fitness enquiry">General fitness enquiry</option></select></label>
+    <label>Interested membership plan<select name="plan" required defaultValue=""><option value="" disabled>Select a plan or enquiry</option>{gym.membershipPlans.map((plan) => <option key={plan.id} value={plan.name}>{plan.name}</option>)}<option value="2 Days Free Trial">2 Days Free Trial</option><option value="General fitness enquiry">General fitness enquiry</option></select></label>
     <label>Message<textarea name="message" rows={4} required placeholder="Tell us what you would like to know" /></label>
     <button className="button button-red" type="submit"><MessageCircle size={17} /> Continue in WhatsApp <ArrowUpRight size={15} /></button>
     <p className="form-status" role="status" aria-live="polite">{status}</p>

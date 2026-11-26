@@ -1,0 +1,30 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+
+export function MemberLoginForm() {
+  const router = useRouter();
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError("");
+    const normalized = phone.trim().replace(/[\s()-]/g, "");
+    if (!/^\+[1-9]\d{7,14}$/.test(normalized)) { setError("Enter your registered mobile number with country code, such as +919876543210."); setBusy(false); return; }
+    try {
+      const { error: signInError } = await createClient().auth.signInWithPassword({ phone: normalized, password });
+      if (signInError) { setError("We could not sign you in. Check your registered number and password, or ask the gym administrator for help."); return; }
+      router.replace("/member"); router.refresh();
+    } catch { setError("Member sign-in is temporarily unavailable. Please try again later."); }
+    finally { setBusy(false); }
+  }
+  return <form className="admin-form" onSubmit={submit}>
+    <label>Registered mobile number<input autoComplete="username" type="tel" inputMode="tel" value={phone} onChange={event=>setPhone(event.target.value)} required maxLength={22} placeholder="+91…"/></label>
+    <label>Password<input autoComplete="current-password" type="password" value={password} onChange={event=>setPassword(event.target.value)} required maxLength={128}/></label>
+    {error&&<p className="admin-form-error" role="alert">{error}</p>}
+    <button className="admin-button admin-button-primary admin-button-wide" disabled={busy}>{busy?"Signing in…":"Sign in to your account"}</button>
+  </form>;
+}

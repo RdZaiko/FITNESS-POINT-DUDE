@@ -17,7 +17,7 @@ export async function PATCH(request: Request, context: Context) {
     .update(parsed.data)
     .eq("id", id)
     .neq("status", "archived")
-    .select("id,member_code,full_name,phone_e164,email,joined_on,membership_plan,membership_start,membership_end,status,notes,created_at,updated_at")
+    .select("id,member_code,full_name,phone_e164,email,birth_date,joined_on,membership_plan,membership_start,membership_end,status,notes,created_at,updated_at")
     .maybeSingle();
   if (error) return databaseError();
   if (!data) return NextResponse.json({ error: "Member not found." }, { status: 404 });
