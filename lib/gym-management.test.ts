@@ -27,7 +27,8 @@ describe("gym management validation and fee helpers", () => {
   it("uses the confirmed public contacts, map, Instagram and current trainer only", () => {
     expect(gym.phone).toBe("+919911474644");
     expect(gym.phoneDisplay).toBe("+91 99114 74644");
-    expect(gym.alternatePhone).toBe("+917982467191");
+    expect(gym.alternatePhone).toBe("+919910754644");
+    expect(gym.alternatePhoneDisplay).toBe("+91 99107 54644");
     expect(gym.email).toBe("fitnesspointdudeofficial@gmail.com");
     expect(gym.directionsUrl).toBe("https://maps.app.goo.gl/EiVEYcBnqtrH2voVA?g_st=ac");
     expect(gym.whatsappUrl).toBe("https://wa.me/919911474644");
@@ -37,6 +38,7 @@ describe("gym management validation and fee helpers", () => {
       photo: "/images/gym-trainer-sonu.jpg",
       experience: "5+ Years Experience",
       expertise: ["Chest Training", "Back Training", "Deadlift & Strength Training", "Workout Guidance"],
+      achievements: ["7 Gold Medals in Powerlifting", "5 Silver Medals in Powerlifting", "3 Bronze Medals in Powerlifting", "3rd Place in Bodybuilding", "Guest of Honour Award"],
     }]);
   });
 
@@ -46,6 +48,9 @@ describe("gym management validation and fee helpers", () => {
     expect(gym.programs.map(({ name }) => name)).not.toContain("Fat Loss Training");
     expect(gym.services.map(({ name }) => name)).not.toContain("Trainer qualifications");
     expect(gym.services.map(({ name }) => name)).not.toContain("Membership Plans");
+    expect(gym.services.map(({ name }) => name)).toContain("Strength & Powerlifting Training");
+    expect(gym.services.find(({ name }) => name === "Strength & Powerlifting Training")?.description).toMatch(/strength.*lifting technique.*powerlifting/i);
+    expect(gym.services.map(({ name }) => name)).not.toContain("Special Events and Offers");
     expect(gym.freeTrialStatus).toBe("2 days free trial");
   });
 

@@ -1,0 +1,35 @@
+.panel { overflow: hidden; }
+.filters { flex-wrap: wrap; align-items: end; }
+.search { min-width: 230px; max-width: none; }
+.filterLabel { display: grid; gap: 5px; color: #888; font-size: 8px; font-weight: 700; letter-spacing: .08em; }
+.filterLabel select { min-width: 125px; }
+.date { min-width: 130px; }
+.date input { min-width: 130px; }
+.list { display: grid; gap: 10px; padding: 14px; }
+.card { display: grid; gap: 13px; padding: 17px; border: 1px solid #ffffff17; background: linear-gradient(140deg,#141414,#101010); }
+.cardHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.identity { display: grid; gap: 5px; min-width: 0; }
+.identity strong { color: #fff; font-size: 13px; }
+.identity span { color: #858585; font-size: 9px; }
+.badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 11px; }
+.status { padding: 5px 8px; border: 1px solid #ffffff25; color: #bbb; font-size: 8px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.status_pending { border-color: #e2b65e55; color: #e2b65e; }
+.status_approved { border-color: #71c68b55; color: #8bd39f; }
+.status_rejected,.status_hidden { border-color: #ed5a6155; color: #ed8186; }
+.rating { color: #e50914; font-size: 15px; letter-spacing: .08em; }
+.rating span { color: #4b4b4b; }
+.message { margin: 0; color: #ddd; font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; gap: 7px 16px; color: #848484; font-size: 9px; }
+.featured { color: #f1767c; font-weight: 700; }
+.actions { display: flex; flex-wrap: wrap; gap: 7px; padding-top: 3px; }
+.actions button { gap: 6px; }
+.empty { display: grid; min-height: 190px; place-content: center; justify-items: center; gap: 11px; padding: 25px; color: #888; font-size: 10px; text-align: center; }
+.empty svg { color: #e50914; }
+.empty b { color: #ddd; font-size: 13px; }
+.editModal { width: min(650px,100%); }
+.editModal textarea { width: 100%; min-height: 120px; padding: 10px; border: 1px solid #ffffff22; background: #090909; color: #fff; font: inherit; font-size: 11px; resize: vertical; }
+.wide { grid-column: 1/-1; }
+.consent { display: flex!important; align-items: center; gap: 9px!important; color: #bbb!important; }
+.consent input { width: 16px; height: 16px; margin: 0; accent-color: #e50914; }
+@media(max-width:760px) { .filters { align-items: stretch; } .search { flex: 1 1 100%; } .filterLabel { flex: 1; } .date { flex: 1; } .date input { width: 100%; } .card { padding: 14px; } .actions button { flex: 1 1 auto; } }
+@media(max-width:480px) { .cardHeader { display: grid; } .badges { justify-content: start; } .wide { grid-column: 1; } }

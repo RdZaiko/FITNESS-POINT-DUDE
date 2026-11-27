@@ -15,18 +15,26 @@ This repository is configured as a Next.js 16.4.6 Node.js application. It is not
 
 ## Environment configuration
 
-Add these names in the Hostinger app's environment-variable settings. Values are not recorded in this document.
+Add these names in the Hostinger app's environment-variable settings. This repository contains names and setup guidance only; do not put real secret values in source control.
 
-- `NEXT_PUBLIC_SUPABASE_URL` — URL for the intended Supabase project
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` — that project's publishable client key
+- NEXT_PUBLIC_SUPABASE_URL — URL for the intended Supabase project.
+- NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY — that project's publishable client key.
+- APP_URL — required server-side canonical app origin for feedback origin validation and direct-upload CORS. Production: https://fitnesspointdude.com. Use HTTPS and the origin only, with no path or route. Local development may use http://localhost:3000. Do not prefix it with NEXT_PUBLIC_.
+- NEXT_PUBLIC_TURNSTILE_SITE_KEY — public Cloudflare Turnstile site key rendered by the feedback form.
+- TURNSTILE_SECRET_KEY — server-only Cloudflare Siteverify secret. Never prefix it with NEXT_PUBLIC_.
+- GYM_FEEDBACK_SESSION_SECRET — server-only signing and feedback-protection key; provide at least 32 cryptographically random bytes. Never prefix it with NEXT_PUBLIC_.
+- SUPABASE_SERVICE_ROLE_KEY — server-only elevated Supabase service-role/secret API key. It supports member account administration and the feedback API's server-side insertion plus service-role-only rate-limit and Turnstile replay-protection RPCs. Keep it private and never prefix it with NEXT_PUBLIC_. Feedback moderation endpoints separately authorize the signed-in gym admin through the existing admin checks; this key is not a substitute for that authorization.
 
-Never use a Supabase service-role/secret key in a browser-visible variable. After saving environment settings, rebuild/restart the app so the new configuration is loaded.
+Feedback submissions fail closed if APP_URL, either required Turnstile key, the feedback session secret, or the needed Supabase key is missing or invalid. Keep the production origin canonical and redirect hostname aliases to it. Do not enable proxy-header trust.
 
+The separate migration supabase/migrations/202611280001_gym_feedback_turnstile_replay.sql must run after the five feedback/events migrations in FITNESS_POINT_DUDE_PENDING_FEATURE_MIGRATIONS_2026-11-27.sql on a fresh database. It has already been applied to the current production database; do not reapply it there.
+
+Never use the Supabase service-role/secret key in a browser-visible variable. After saving environment settings, rebuild/restart the app so the new configuration is loaded.
 ## Before deploying
 
 1. Follow [the complete Supabase setup and verification guide](supabase/GYM_MANAGEMENT_SETUP.md).
 2. Confirm the migration was applied to the correct Supabase project, RLS checks pass, and the intended first admin UID is in `gym_admins`.
-3. Add the two environment variables above to Hostinger.
+3. Add the Supabase client variables above and set the required server-side `APP_URL` in Hostinger.
 4. Confirm the GitHub repository and `master` branch selected in Hostinger contain the reviewed project changes.
 5. Start a fresh deployment and check the build log. Then visit `/` and `/admin/login` on the live domain.
 

@@ -13,8 +13,8 @@ export const gym = {
   logoUrl: "/fitness-mark.svg", // Existing project gym mark; replace with the official logo if supplied.
   phone: "+919911474644",
   phoneDisplay: "+91 99114 74644",
-  alternatePhone: "+917982467191",
-  alternatePhoneDisplay: "+91 79824 67191",
+  alternatePhone: "+919910754644",
+  alternatePhoneDisplay: "+91 99107 54644",
   whatsappNumber: "919911474644",
   whatsappUrl: "https://wa.me/919911474644",
   email: "fitnesspointdudeofficial@gmail.com",
@@ -66,7 +66,7 @@ export const gym = {
     { name: "Hygiene and Cleanliness", description: "A clean training environment for your gym routine." },
     { name: "High Intensity Workout", description: "Ask the team about high-intensity workout options." },
     { name: "Cardio Workout", description: "Cardio training options to support endurance and movement." },
-    { name: "Special Events and Offers", description: "Ask about current gym events and available offers." },
+    { name: "Strength & Powerlifting Training", description: "Develop strength, refine proper lifting technique, and train for powerlifting with guidance from the gym team." },
   ],
   programs: [
     { name: "Weight Loss Program", description: "Training options that can support a weight-loss goal." },
@@ -86,6 +86,7 @@ export const gym = {
       photo: "/images/gym-trainer-sonu.jpg",
       experience: "5+ Years Experience",
       expertise: ["Chest Training", "Back Training", "Deadlift & Strength Training", "Workout Guidance"],
+      achievements: ["7 Gold Medals in Powerlifting", "5 Silver Medals in Powerlifting", "3 Bronze Medals in Powerlifting", "3rd Place in Bodybuilding", "Guest of Honour Award"],
     },
   ],
   social: {

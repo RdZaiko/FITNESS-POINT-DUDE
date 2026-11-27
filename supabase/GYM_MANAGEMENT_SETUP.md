@@ -128,24 +128,30 @@ Creating an Auth user alone does **not** grant gym access. Add only the intended
 
 Only allow-list accounts you trust. An account not listed in `gym_admins` cannot enter the management portal, even if it can authenticate.
 
-## 8. Set the website’s Supabase environment variables in Hostinger
+## 8. Set the website’s Supabase and feedback environment variables in Hostinger
 
-The app needs these variable **names**:
+Configure these variable names in the Hostinger Node.js app settings. Keep actual secret values only in Hostinger’s private server-side environment settings; never put them in source files, screenshots, chat, or browser-visible settings.
 
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- NEXT_PUBLIC_SUPABASE_URL — URL for the intended Supabase project.
+- NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY — publishable client key for that same project.
+- APP_URL — required server-side canonical site origin for feedback origin validation and direct-upload CORS. Production: https://fitnesspointdude.com. Use HTTPS and the origin only, with no path or route. Local development may use http://localhost:3000. Do not use a NEXT_PUBLIC_ name.
+- NEXT_PUBLIC_TURNSTILE_SITE_KEY — public Cloudflare Turnstile site key used by the feedback widget.
+- TURNSTILE_SECRET_KEY — private server-side Cloudflare Siteverify key. Never use a NEXT_PUBLIC_ prefix.
+- GYM_FEEDBACK_SESSION_SECRET — private server-side signing/protection key with at least 32 cryptographically random bytes. Never use a NEXT_PUBLIC_ prefix.
+- SUPABASE_SERVICE_ROLE_KEY — private server-side elevated Supabase service-role/secret API key. It is used for member account administration and by the feedback API for server-side feedback insertion and the service-role-only feedback rate-limit and Turnstile replay-protection RPCs. Never use a NEXT_PUBLIC_ prefix. Feedback moderation requests still use authenticated gym-admin checks; this elevated key does not replace admin authorization.
 
-Member account creation also requires the server-only variable `SUPABASE_SERVICE_ROLE_KEY`. It must be configured as a private/server environment variable in Hostinger; it must never use a `NEXT_PUBLIC_` name or appear in browser code. Without it, admins can manage member records but cannot create or reset member login passwords.
+Feedback submissions fail closed if APP_URL, either required Turnstile key, GYM_FEEDBACK_SESSION_SECRET, or the required Supabase key is missing or invalid. Keep proxy-header trust disabled.
 
-To set them without putting them in code:
+To set the values safely:
 
-1. In Supabase, open **Project Settings → API**. Copy the project URL and the **publishable** key for this same project. Do not use a `service_role` or secret key in a `NEXT_PUBLIC_` variable.
-2. In Hostinger hPanel, open **Websites**, select the Fitness Point Dude site, and open its **Node.js** app settings. Find **Environment variables** (the exact menu label can vary by hPanel version).
-3. Add the two public configuration names above, using the corresponding values copied from the same Supabase project. Add `SUPABASE_SERVICE_ROLE_KEY` as a separate private/server variable using the service-role/secret key from the same project. Do not put that key in a `NEXT_PUBLIC_` variable, a screenshot, chat, or source file. Do not add quotation marks or spaces around the values.
-4. Save the settings, then use Hostinger’s **Restart** or **Redeploy** action so the running app picks them up. If Hostinger builds from GitHub, a new build may be needed after environment variables change.
+1. In Supabase, open Project Settings → API. Use the URL and publishable key for this same project. For SUPABASE_SERVICE_ROLE_KEY, use that project’s elevated service_role key or supported secret key; never put it in a NEXT_PUBLIC_ variable.
+2. In Cloudflare, use the Turnstile site key and matching secret key for the widget configured for fitnesspointdude.com and the feedback_submit action. Put only the site key in NEXT_PUBLIC_TURNSTILE_SITE_KEY; the secret belongs only in TURNSTILE_SECRET_KEY on the server.
+3. In Hostinger hPanel, open Websites → Manage for the Fitness Point Dude site → Node.js app settings → Environment variables. Add the names above, including APP_URL set exactly to https://fitnesspointdude.com in production. Generate GYM_FEEDBACK_SESSION_SECRET locally from at least 32 cryptographically random bytes and enter it directly in Hostinger; do not store it in the repository.
+4. Save the settings, then restart or rebuild the app so it loads them.
 
-These two values are public client configuration, but still avoid posting them in screenshots or messages. Never add a Supabase secret/service-role key to browser-visible settings.
+### Feedback replay migration status
 
+The separate additive migration supabase/migrations/202611280001_gym_feedback_turnstile_replay.sql creates atomic one-time Turnstile token replay protection. For a fresh database, apply it only after all five migrations in supabase/FITNESS_POINT_DUDE_PENDING_FEATURE_MIGRATIONS_2026-11-27.sql. It has already been applied to the current production database. Do not reapply it there; use the read-only post-migration verification script to inspect its objects and permissions.
 ## 9. Test the login and management portal
 
 After Hostinger has restarted or redeployed the site:
@@ -172,7 +178,7 @@ These instructions are for the existing **Hostinger Node.js Web App** deployment
 3. Set the package manager to **pnpm**. Use the repository's frozen lockfile for installation (`pnpm install --frozen-lockfile`).
 4. Use the production build command `pnpm run build` and the start command `pnpm start` (the app's scripts run `next build --webpack` and `next start`).
 5. The production build writes to the standard `.next` directory. For Hostinger's managed Next.js app, choose its Next.js/Node.js deployment option; do not configure a static export or ask it to look for a `dist` or `out` folder.
-6. Add the two Supabase environment variables in Step 7, save, then trigger a fresh build/restart so the server loads them.
+6. Set the required environment variables described in Section 8, including `APP_URL`, save, then trigger a fresh build/restart so the server loads them.
 7. Only deploy after the SQL migration and first-admin allow-list entry are complete. Review the deployment log and confirm `/admin/login` opens after Hostinger reports the app is running.
 
 Do not use **static export** for this project: the admin pages and API routes need a running Next.js Node.js server. Do not deploy from an unreviewed local checkout. Publishing code to GitHub or starting a Hostinger deployment requires your approval.
