@@ -5,6 +5,21 @@ alter table public.gym_members
   add column if not exists auth_user_id uuid references auth.users(id) on delete set null,
   add column if not exists birth_date date,
   add column if not exists profile_photo_path text;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.gym_members
+    WHERE auth_user_id IS NOT NULL
+    GROUP BY auth_user_id
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION
+      'Cannot create gym_members_auth_user_id_unique: duplicate non-null auth_user_id mappings exist. Resolve them before applying this migration.'
+      USING ERRCODE = '23505';
+  END IF;
+END
+$$;
 create unique index if not exists gym_members_auth_user_id_unique
   on public.gym_members (auth_user_id) where auth_user_id is not null;
 
@@ -49,7 +64,7 @@ from public.gym_fees f
 left join public.gym_payments p on p.fee_id = f.id
 where f.voided_at is null
 group by f.id;
-revoke all on public.gym_fee_balances from anon, authenticated;
+revoke all on public.gym_fee_balances from public, anon, authenticated;
 grant select on public.gym_fee_balances to authenticated;
 
 create or replace function public.record_gym_payment(
