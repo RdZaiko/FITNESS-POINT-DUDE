@@ -5,6 +5,19 @@ import { databaseError, invalidRequest, requireGymAdminResponse } from "@/lib/gy
 
 const accountSchema = z.object({ password: z.string().min(12).max(128) });
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const cleanupFailureMessage = "Member Auth cleanup failed after gym member linking failed.";
+
+async function cleanupCreatedAuthUser(
+  serviceClient: ReturnType<typeof createSupabaseAdminClient>,
+  userId: string,
+) {
+  try {
+    const { error } = await serviceClient.auth.admin.deleteUser(userId);
+    if (error) console.error(cleanupFailureMessage);
+  } catch {
+    console.error(cleanupFailureMessage);
+  }
+}
 
 export async function POST(
   request: Request,
@@ -35,11 +48,22 @@ export async function POST(
       return NextResponse.json({ error: "Could not create this member login. Check the phone number and Supabase phone sign-in settings." }, { status: 400 });
     }
 
-    const { data: linkedMember, error: linkError } = await serviceClient.from("gym_members")
-      .update({ auth_user_id: created.user.id }).eq("id", member.id).is("auth_user_id", null)
-      .select("id").maybeSingle();
-    if (linkError || !linkedMember) {
-      await serviceClient.auth.admin.deleteUser(created.user.id);
+    let linkError = false;
+    let linkConfirmed = false;
+    try {
+      const { data: linkedMember, error } = await admin.supabase.from("gym_members")
+        .update({ auth_user_id: created.user.id }).eq("id", member.id).is("auth_user_id", null)
+        .select("id,auth_user_id").maybeSingle();
+      linkError = Boolean(error);
+      linkConfirmed = !error
+        && linkedMember?.id === member.id
+        && linkedMember?.auth_user_id === created.user.id;
+    } catch {
+      linkError = true;
+    }
+
+    if (!linkConfirmed) {
+      await cleanupCreatedAuthUser(serviceClient, created.user.id);
       return linkError ? databaseError() : NextResponse.json({ error: "A login was created for this member at the same time. Refresh the member list and try again if needed." }, { status: 409 });
     }
     return NextResponse.json({ success: true });
