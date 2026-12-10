@@ -18,6 +18,8 @@ import {
   cleanupExpiredGymMemberSessions,
   confirmGymMemberSessionRefresh,
   createGymMemberSession,
+  GymMemberSessionCreateRejectedError,
+  GymMemberSessionRpcError,
   decryptGymMemberTokenEnvelope,
   digestGymMemberSessionCookie,
   encryptGymMemberTokenEnvelope,
@@ -29,6 +31,7 @@ import {
   revokeAllGymMemberSessionsForAuthUser,
   revokeGymMemberSession,
   rotateGymMemberSession,
+  validateGymMemberSessionKeyConfiguration,
 } from "./gym-member-session";
 
 const ROOT_A = Buffer.alloc(32, 0x5a).toString("base64url");
@@ -135,14 +138,26 @@ describe("server-side gym member session primitives", () => {
     expect(() => digestGymMemberSessionCookie(makeSessionCookie())).toThrow("Member session cryptography is not configured correctly.");
   });
 
+  it("validates the current and optional previous key ring without exposing key material", () => {
+    expect(validateGymMemberSessionKeyConfiguration()).toBe(true);
+    process.env.GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS = `${ROOT_B},${ROOT_A}`;
+    expect(validateGymMemberSessionKeyConfiguration()).toBe(false);
+    process.env.GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS = ROOT_B;
+    expect(validateGymMemberSessionKeyConfiguration()).toBe(true);
+    process.env.GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS = `${ROOT_B}, ${ROOT_A}`;
+    expect(validateGymMemberSessionKeyConfiguration()).toBe(false);
+  });
+
   it("creates a session using only a digest and ciphertext in the database payload", async () => {
     mocks.rpc.mockResolvedValue({ data: true, error: null });
+    const stages: string[] = [];
     const result = await createGymMemberSession({
       memberId: MEMBER_ID,
       authUserId: AUTH_USER_ID,
       expiresAt: new Date(Date.now() + 60_000),
       tokens: TOKENS,
-    });
+    }, (stage) => stages.push(stage));
+    expect(stages).toEqual(["session_encryption", "session_create_rpc"]);
     const [name, args] = mocks.rpc.mock.calls[0] as [string, Record<string, unknown>];
     expect(name).toBe("create_gym_member_session");
     expect(args.p_session_digest).toMatch(/^[0-9a-f]{64}$/);
@@ -364,10 +379,28 @@ describe("server-side gym member session primitives", () => {
       authUserId: AUTH_USER_ID,
       expiresAt: new Date(Date.now() + 60_000),
       tokens: TOKENS,
-    })).rejects.toThrow("Member session could not be created.");
+    })).rejects.toBeInstanceOf(GymMemberSessionCreateRejectedError);
+
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "PGRST202", status: 404, message: "private database detail" },
+    });
+    await expect(createGymMemberSession({
+      memberId: MEMBER_ID,
+      authUserId: AUTH_USER_ID,
+      expiresAt: new Date(Date.now() + 60_000),
+      tokens: TOKENS,
+    })).rejects.toMatchObject({
+      name: "GymMemberSessionRpcError",
+      code: "PGRST202",
+      status: 404,
+      message: "Member session storage is unavailable.",
+    });
 
     mocks.rpc.mockResolvedValueOnce({ data: null, error: new Error("private database detail") });
     await expect(resolveGymMemberSession(makeSessionCookie())).rejects.toThrow("Member session storage is unavailable.");
     expect(JSON.stringify(mocks.rpc.mock.calls)).not.toContain("private database detail");
+    expect(new GymMemberSessionRpcError({ code: "unsafe secret text", status: 700 }).code).toBeUndefined();
+    expect(new GymMemberSessionRpcError({ code: "unsafe secret text", status: 700 }).status).toBeUndefined();
   });
 });

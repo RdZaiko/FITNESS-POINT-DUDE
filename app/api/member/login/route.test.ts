@@ -9,12 +9,28 @@ const mocks = vi.hoisted(() => ({
   clearLegacy: vi.fn(),
   rpc: vi.fn(),
   signInWithPassword: vi.fn(),
+  validateKeys: vi.fn(),
+  CreateRejectedError: class extends Error {},
+  RpcError: class extends Error {
+    code?: string;
+    status?: number;
+    constructor(code?: string, status?: number) {
+      super("private provider detail");
+      this.code = code;
+      this.status = status;
+    }
+  },
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createAuthClient }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: mocks.createSupabaseAdminClient }));
 vi.mock("@/lib/supabase/config", () => ({ getSupabaseConfig: mocks.getSupabaseConfig }));
-vi.mock("@/lib/gym-member-session", () => ({ createGymMemberSession: mocks.createGymMemberSession }));
+vi.mock("@/lib/gym-member-session", () => ({
+  createGymMemberSession: mocks.createGymMemberSession,
+  validateGymMemberSessionKeyConfiguration: mocks.validateKeys,
+  GymMemberSessionCreateRejectedError: mocks.CreateRejectedError,
+  GymMemberSessionRpcError: mocks.RpcError,
+}));
 vi.mock("@/lib/gym-member-session-cookie", () => ({
   setGymMemberSessionCookie: mocks.setCookie,
   clearLegacySupabaseAuthCookies: mocks.clearLegacy,
@@ -58,9 +74,16 @@ describe("opaque member login API", () => {
       error: null,
     });
     mocks.createGymMemberSession.mockResolvedValue({ cookie: "opaque-cookie", expiresAt: new Date(Date.now() + 60_000).toISOString() });
+    mocks.createGymMemberSession.mockImplementation(async (_input: unknown, onStage?: (stage: string) => void) => {
+      onStage?.("session_encryption");
+      onStage?.("session_create_rpc");
+      return { cookie: "opaque-cookie", expiresAt: new Date(Date.now() + 60_000).toISOString() };
+    });
+    mocks.validateKeys.mockReturnValue(true);
   });
 
   it("authenticates with the internal UUID email, persists only opaque session state, and returns no credentials", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const request = makeRequest();
     const response = await POST(request);
     expect(response.status).toBe(200);
@@ -74,7 +97,11 @@ describe("opaque member login API", () => {
       memberId,
       authUserId,
       tokens: { accessToken: "private-access", refreshToken: "private-refresh", accessTokenExpiresAt: 1_900_000_000 },
-    }));
+    }), expect.any(Function));
+    expect(info).toHaveBeenCalledWith("[member-login] session key validation", {
+      stage: "session_key_validation",
+      category: "PASS",
+    });
     expect(mocks.setCookie).toHaveBeenCalledWith(response, "opaque-cookie", expect.any(String));
     expect(mocks.clearLegacy).toHaveBeenCalledWith(response, request);
     const serialized = JSON.stringify(responseBody);
@@ -136,18 +163,111 @@ describe("opaque member login API", () => {
       data: { user: { id: authUserId }, session: { access_token: "private-access", refresh_token: "private-refresh", expires_at: 1_900_000_000 } },
       error: null,
     });
-    mocks.createGymMemberSession.mockRejectedValue(new Error("private database detail"));
+    mocks.createGymMemberSession.mockImplementation(async (_input: unknown, onStage?: (stage: string) => void) => {
+      onStage?.("session_encryption");
+      onStage?.("session_create_rpc");
+      throw new Error("private database detail");
+    });
     const unavailable = await POST(makeRequest());
     expect(unavailable.status).toBe(503);
     expect(await unavailable.text()).not.toContain("private database detail");
     expect(logger).toHaveBeenLastCalledWith("[member-login] service unavailable", {
-      stage: "session_storage",
+      stage: "session_create_rpc",
       category: "exception",
     });
     const diagnosticText = JSON.stringify(logger.mock.calls);
     for (const privateValue of ["+919876543210", password, memberAuthEmail(memberId), "private-access", "private-refresh", "opaque-cookie", "private database detail"]) {
       expect(diagnosticText).not.toContain(privateValue);
     }
+  });
+
+  it("labels an unexpected rate-limit response-processing exception accurately", async () => {
+    const logger = vi.spyOn(console, "error").mockImplementation(() => {});
+    const unexpectedResponse = Object.defineProperty({}, "allowed", {
+      get() { throw new Error("private response detail"); },
+    });
+    mocks.rpc.mockResolvedValueOnce({ data: [unexpectedResponse], error: null });
+
+    const response = await POST(makeRequest());
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Member sign-in is temporarily unavailable. Please try again later." });
+    expect(logger).toHaveBeenLastCalledWith("[member-login] service unavailable", {
+      stage: "rate_limit_response",
+      category: "exception",
+    });
+    expect(JSON.stringify(logger.mock.calls)).not.toContain("private response detail");
+  });
+
+  it("logs only FAIL when session key configuration is invalid", async () => {
+    const logger = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.validateKeys.mockReturnValue(false);
+
+    const response = await POST(makeRequest());
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Member sign-in is temporarily unavailable. Please try again later." });
+    expect(logger).toHaveBeenCalledWith("[member-login] service unavailable", {
+      stage: "session_key_validation",
+      category: "FAIL",
+    });
+    expect(mocks.createGymMemberSession).not.toHaveBeenCalled();
+  });
+
+  it("reports encryption failures without including exception data", async () => {
+    const logger = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.createGymMemberSession.mockImplementation(async (_input: unknown, onStage?: (stage: string) => void) => {
+      onStage?.("session_encryption");
+      throw new Error("private token and key details");
+    });
+
+    const response = await POST(makeRequest());
+
+    expect(response.status).toBe(503);
+    expect(logger).toHaveBeenLastCalledWith("[member-login] service unavailable", {
+      stage: "session_encryption",
+      category: "exception",
+    });
+    expect(JSON.stringify(logger.mock.calls)).not.toContain("private token and key details");
+  });
+
+  it("distinguishes a false session-create RPC result from an RPC exception", async () => {
+    const logger = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.createGymMemberSession.mockImplementation(async (_input: unknown, onStage?: (stage: string) => void) => {
+      onStage?.("session_create_rpc");
+      throw new mocks.CreateRejectedError("private details");
+    });
+
+    expect((await POST(makeRequest())).status).toBe(503);
+    expect(logger).toHaveBeenLastCalledWith("[member-login] service unavailable", {
+      stage: "session_create_rpc",
+      category: "returned_false",
+    });
+
+    mocks.createGymMemberSession.mockImplementation(async (_input: unknown, onStage?: (stage: string) => void) => {
+      onStage?.("session_create_rpc");
+      throw new mocks.RpcError("PGRST202", 404);
+    });
+    expect((await POST(makeRequest())).status).toBe(503);
+    expect(logger).toHaveBeenLastCalledWith("[member-login] service unavailable", {
+      stage: "session_create_rpc",
+      category: "exception",
+      code: "PGRST202",
+      status: 404,
+    });
+    expect(JSON.stringify(logger.mock.calls)).not.toContain("private provider detail");
+  });
+
+  it("reports cookie setup failure as its own stage", async () => {
+    const logger = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.setCookie.mockImplementation(() => { throw new Error("private cookie detail"); });
+
+    expect((await POST(makeRequest())).status).toBe(503);
+    expect(logger).toHaveBeenLastCalledWith("[member-login] service unavailable", {
+      stage: "session_cookie",
+      category: "exception",
+    });
+    expect(JSON.stringify(logger.mock.calls)).not.toContain("private cookie detail");
   });
 
   it("rejects malformed and cross-origin requests before any RPC", async () => {

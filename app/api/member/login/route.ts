@@ -2,7 +2,12 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { apiRateLimitResponse } from "@/lib/gym-rate-limit";
 import { isSameOriginRequest, readFeedbackBody } from "@/lib/gym-feedback";
-import { createGymMemberSession } from "@/lib/gym-member-session";
+import {
+  createGymMemberSession,
+  GymMemberSessionCreateRejectedError,
+  GymMemberSessionRpcError,
+  validateGymMemberSessionKeyConfiguration,
+} from "@/lib/gym-member-session";
 import { setGymMemberSessionCookie, clearLegacySupabaseAuthCookies } from "@/lib/gym-member-session-cookie";
 import { memberAuthEmail, memberLoginInputSchema, memberLoginRateLimitFingerprint, normalizeMemberPhone } from "@/lib/member-login";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -13,12 +18,33 @@ const LOGIN_FAILURE = "We could not sign you in. Check your registered number an
 const SERVICE_FAILURE = "Member sign-in is temporarily unavailable. Please try again later.";
 const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 
-type LoginFailureStage = "admin_client" | "rate_limit_rpc" | "rate_limit_response" | "member_lookup" | "supabase_config" | "auth_request" | "session_storage";
+type LoginFailureStage =
+  | "admin_client"
+  | "rate_limit_rpc"
+  | "rate_limit_response"
+  | "member_lookup"
+  | "supabase_config"
+  | "auth_request"
+  | "session_key_validation"
+  | "session_encryption"
+  | "session_create_rpc"
+  | "session_cookie";
 
-function logServiceFailure(stage: LoginFailureStage, category: "missing_configuration" | "dependency_error" | "invalid_response" | "exception"): void {
+function logServiceFailure(
+  stage: LoginFailureStage,
+  category: "missing_configuration" | "dependency_error" | "invalid_response" | "exception" | "returned_false" | "FAIL",
+  details: { code?: string; status?: number } = {},
+): void {
   // Log only fixed labels. Never attach the request, provider error, phone,
   // synthetic email, Auth payload, cookie, token, or environment value.
-  console.error("[member-login] service unavailable", { stage, category });
+  console.error("[member-login] service unavailable", { stage, category, ...details });
+}
+
+function logSessionKeyValidationPass(): void {
+  console.info("[member-login] session key validation", {
+    stage: "session_key_validation",
+    category: "PASS",
+  });
 }
 
 function jsonError(message: string, status: number) {
@@ -59,6 +85,7 @@ export async function POST(request: Request) {
       "consume_gym_feedback_submission_limit",
       { p_fingerprint: fingerprint },
     );
+    failureStage = "rate_limit_response";
     const limit = Array.isArray(limitRows) ? limitRows[0] : limitRows;
     if (limitError) {
       logServiceFailure("rate_limit_rpc", "dependency_error");
@@ -71,6 +98,7 @@ export async function POST(request: Request) {
     if (!limit.allowed) return apiRateLimitResponse(Number(limit.retry_after) || 60);
 
     // Narrow service-role RPC returns only IDs; no member table query or PII is exposed.
+    failureStage = "member_lookup";
     const { data: rows, error: lookupError } = await serviceClient.rpc("resolve_active_gym_member_login", {
       p_phone_e164: phone,
     });
@@ -94,7 +122,14 @@ export async function POST(request: Request) {
       return jsonError(LOGIN_FAILURE, 401);
     }
 
-    failureStage = "session_storage";
+    failureStage = "session_key_validation";
+    if (!validateGymMemberSessionKeyConfiguration()) {
+      logServiceFailure("session_key_validation", "FAIL");
+      return jsonError(SERVICE_FAILURE, 503);
+    }
+    logSessionKeyValidationPass();
+
+    failureStage = "session_encryption";
     const expiresAt = new Date(Date.now() + SESSION_LIFETIME_MS);
     const created = await createGymMemberSession({
       memberId: mapping.member_id,
@@ -105,15 +140,25 @@ export async function POST(request: Request) {
         refreshToken: data.session.refresh_token,
         accessTokenExpiresAt: data.session.expires_at ?? 0,
       },
-    });
+    }, (stage) => { failureStage = stage; });
+    failureStage = "session_cookie";
     const response = NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
     setGymMemberSessionCookie(response, created.cookie, created.expiresAt);
     clearLegacySupabaseAuthCookies(response, request);
     return response;
-  } catch {
-    logServiceFailure(failureStage, failureStage === "admin_client" || failureStage === "supabase_config"
-      ? "missing_configuration"
-      : "exception");
+  } catch (error) {
+    if (error instanceof GymMemberSessionCreateRejectedError) {
+      logServiceFailure("session_create_rpc", "returned_false");
+      return jsonError(SERVICE_FAILURE, 503);
+    }
+    const rpcDetails = error instanceof GymMemberSessionRpcError
+      ? { code: error.code, status: error.status }
+      : {};
+    logServiceFailure(
+      failureStage,
+      failureStage === "admin_client" || failureStage === "supabase_config" ? "missing_configuration" : "exception",
+      rpcDetails,
+    );
     return jsonError(SERVICE_FAILURE, 503);
   }
 }

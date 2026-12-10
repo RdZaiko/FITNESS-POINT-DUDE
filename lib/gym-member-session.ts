@@ -70,6 +70,28 @@ type SessionRpcName =
   | "revoke_all_gym_member_sessions_for_auth_user"
   | "cleanup_expired_gym_member_sessions";
 
+export type GymMemberSessionCreateStage = "session_encryption" | "session_create_rpc";
+
+export class GymMemberSessionRpcError extends Error {
+  readonly code?: string;
+  readonly status?: number;
+
+  constructor(details: { code?: string; status?: number } = {}) {
+    super("Member session storage is unavailable.");
+    this.name = "GymMemberSessionRpcError";
+    const safeDetails = safeRpcErrorDetails(details);
+    this.code = safeDetails.code;
+    this.status = safeDetails.status;
+  }
+}
+
+export class GymMemberSessionCreateRejectedError extends Error {
+  constructor() {
+    super("Member session could not be created.");
+    this.name = "GymMemberSessionCreateRejectedError";
+  }
+}
+
 function configurationError(): Error {
   return new Error("Member session cryptography is not configured correctly.");
 }
@@ -145,6 +167,15 @@ function withKeyRing<T>(callback: (keys: SessionKey[]) => T): T {
     return callback(keys);
   } finally {
     wipeKeyRing(keys);
+  }
+}
+
+/** Validate the configured current and previous keys without returning any key material. */
+export function validateGymMemberSessionKeyConfiguration(): boolean {
+  try {
+    return withKeyRing(() => true);
+  } catch {
+    return false;
   }
 }
 
@@ -267,11 +298,25 @@ async function callSessionRpc<T>(name: SessionRpcName, args?: Record<string, unk
   try {
     const client = createSupabaseAdminClient();
     const { data, error } = await client.rpc(name, args);
-    if (error) throw new Error("Member session storage request failed.");
+    if (error) throw new GymMemberSessionRpcError(safeRpcErrorDetails(error));
     return data as T;
-  } catch {
-    throw new Error("Member session storage is unavailable.");
+  } catch (error) {
+    if (error instanceof GymMemberSessionRpcError) throw error;
+    throw new GymMemberSessionRpcError(safeRpcErrorDetails(error));
   }
+}
+
+function safeRpcErrorDetails(error: unknown): { code?: string; status?: number } {
+  if (!error || typeof error !== "object") return {};
+  const candidate = error as { code?: unknown; status?: unknown };
+  const details: { code?: string; status?: number } = {};
+  if (typeof candidate.code === "string" && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(candidate.code)) {
+    details.code = candidate.code;
+  }
+  if (Number.isInteger(candidate.status) && Number(candidate.status) >= 400 && Number(candidate.status) <= 599) {
+    details.status = Number(candidate.status);
+  }
+  return details;
 }
 
 function parseResolvedRow(value: unknown): {
@@ -320,7 +365,10 @@ export function decryptGymMemberTokenEnvelope(value: unknown): GymMemberAuthToke
   return withKeyRing((keys) => decryptWithKeys(value, keys));
 }
 
-export async function createGymMemberSession(input: CreateGymMemberSessionInput): Promise<{ cookie: string; expiresAt: string }> {
+export async function createGymMemberSession(
+  input: CreateGymMemberSessionInput,
+  onStage?: (stage: GymMemberSessionCreateStage) => void,
+): Promise<{ cookie: string; expiresAt: string }> {
   if (!safeUuid(input.memberId) || !safeUuid(input.authUserId) || !(input.expiresAt instanceof Date)) {
     throw new Error("Invalid member session details.");
   }
@@ -329,9 +377,11 @@ export async function createGymMemberSession(input: CreateGymMemberSessionInput)
   if (!Number.isFinite(expiryMs) || expiryMs <= now || expiryMs > now + MAX_SESSION_LIFETIME_MS) {
     throw new Error("Invalid member session expiry.");
   }
+  onStage?.("session_encryption");
   const cookie = generateGymMemberSessionCookie();
   const sessionDigest = digestGymMemberSessionCookie(cookie);
   const encryptedTokenEnvelope = encryptGymMemberTokenEnvelope(input.tokens);
+  onStage?.("session_create_rpc");
   const inserted = await callSessionRpc<boolean>("create_gym_member_session", {
     p_session_digest: sessionDigest,
     p_member_id: input.memberId,
@@ -339,7 +389,7 @@ export async function createGymMemberSession(input: CreateGymMemberSessionInput)
     p_encrypted_token_envelope: encryptedTokenEnvelope,
     p_expires_at: input.expiresAt.toISOString(),
   });
-  if (inserted !== true) throw new Error("Member session could not be created.");
+  if (inserted !== true) throw new GymMemberSessionCreateRejectedError();
   const result = { cookie, expiresAt: input.expiresAt.toISOString() };
   Object.defineProperty(result, "cookie", { enumerable: false, writable: false, configurable: false });
   return result;
