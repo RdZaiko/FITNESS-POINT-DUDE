@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
@@ -37,6 +37,8 @@ function makeRequest(body: unknown = { phone: " +91 (98765) 43210 ", password })
 }
 
 describe("opaque member login API", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.APP_URL = "https://fitnesspointdude.com";
@@ -119,8 +121,13 @@ describe("opaque member login API", () => {
     expect((await POST(makeRequest())).status).toBe(401);
     expect(mocks.createGymMemberSession).not.toHaveBeenCalled();
 
+    const logger = vi.spyOn(console, "error").mockImplementation(() => {});
     delete process.env.GYM_MEMBER_LOGIN_RATE_LIMIT_SECRET;
     expect((await POST(makeRequest())).status).toBe(503);
+    expect(logger).toHaveBeenLastCalledWith("[member-login] service unavailable", {
+      stage: "rate_limit_response",
+      category: "missing_configuration",
+    });
     process.env.GYM_MEMBER_LOGIN_RATE_LIMIT_SECRET = "r".repeat(32);
     mocks.rpc.mockImplementation(async (name: string) => name === "consume_gym_feedback_submission_limit"
       ? { data: [{ allowed: true, retry_after: 0 }], error: null }
@@ -133,6 +140,14 @@ describe("opaque member login API", () => {
     const unavailable = await POST(makeRequest());
     expect(unavailable.status).toBe(503);
     expect(await unavailable.text()).not.toContain("private database detail");
+    expect(logger).toHaveBeenLastCalledWith("[member-login] service unavailable", {
+      stage: "session_storage",
+      category: "exception",
+    });
+    const diagnosticText = JSON.stringify(logger.mock.calls);
+    for (const privateValue of ["+919876543210", password, memberAuthEmail(memberId), "private-access", "private-refresh", "opaque-cookie", "private database detail"]) {
+      expect(diagnosticText).not.toContain(privateValue);
+    }
   });
 
   it("rejects malformed and cross-origin requests before any RPC", async () => {
