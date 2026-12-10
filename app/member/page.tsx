@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { getIndiaDate } from "@/lib/gym-management";
+import { getGymMemberAuthContext } from "@/lib/gym-member-session-auth";
 import { MemberActions } from "@/components/member-actions";
 import { MemberAccountControls } from "@/components/member-account-controls";
 import { MemberChallengeProgress } from "@/components/member-challenge-progress";
@@ -19,11 +19,10 @@ function age(birthDate: string | null) {
 }
 
 export default async function MemberDashboardPage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/member/login");
-  const { data: member, error: memberError } = await supabase.rpc("gym_member_profile");
-  if (memberError || !member || member.status !== "active" || (member.membership_end && member.membership_end < getIndiaDate())) {
+  const context = await getGymMemberAuthContext();
+  if (!context) redirect("/member/login");
+  const { supabase, member } = context;
+  if (member.status !== "active" || (member.membership_end && member.membership_end < getIndiaDate())) {
     return <main className="admin-app"><section className="admin-content"><div className="admin-panel admin-welcome-panel"><p className="admin-kicker">MEMBER PORTAL</p><h1>Access is not active</h1><p>Your account may not be linked to an active membership. Please contact the gym team for help.</p><Link href="/member/login" className="admin-button admin-button-primary">Return to sign in</Link></div></section></main>;
   }
   const [attendanceResult, feeResult, paymentResult, scoreResult, challengeResult, leaderboardResult] = await Promise.all([
@@ -40,7 +39,7 @@ export default async function MemberDashboardPage() {
   const scores = scoreResult.data ?? [];
   const challenges = challengeResult.data ?? [];
   const publicRanks = leaderboardResult.data ?? [];
-  const dbReady = !memberError && !attendanceResult.error && !feeResult.error && !paymentResult.error && !scoreResult.error && !challengeResult.error;
+  const dbReady = !attendanceResult.error && !feeResult.error && !paymentResult.error && !scoreResult.error && !challengeResult.error;
   const bestFor = (exercise: string) => scores.filter(score => score.exercise === exercise && score.status === "approved")
     .reduce((best, score) => Math.max(best, Number(score.score_kg)), 0);
   const display = (value: number) => value > 0 ? `${value.toLocaleString("en-IN")} kg` : "No approved score yet";
@@ -57,7 +56,7 @@ export default async function MemberDashboardPage() {
       <section className="admin-panel admin-welcome-panel"><p className="admin-kicker">YOUR PROFILE</p><h2>{member.full_name}</h2><p>{age(member.birth_date)} · {member.phone_e164}</p><div className="fee-summary-row"><span>Membership</span><b>{member.membership_plan}</b></div><div className="fee-summary-row"><span>Expires</span><b>{member.membership_end ?? "Not set"}</b></div><div className="fee-summary-row"><span>Status</span><b>{member.status}</b></div></section>
       <section className="admin-panel admin-fee-summary"><p className="admin-kicker">PERSONAL RECORDS</p><h2>Strength progress</h2>{(["deadlift","bench_press","squat"] as const).map(exercise=><div key={exercise} className="fee-summary-row"><span>{exercise.replaceAll("_"," ")}</span><b>{display(bestFor(exercise))}</b></div>)}<p className="admin-table-footnote">Only administrator-approved scores are shown. Public ranks appear only after you opt in to share an approved score.</p></section>
     </div>
-    <MemberActions memberId={member.id} approvedScores={scores.filter(score=>score.status === "approved").map(score=>({id:score.id,exercise:score.exercise,public_consent:score.public_consent}))}/>
+    <MemberActions approvedScores={scores.filter(score=>score.status === "approved").map(score=>({id:score.id,exercise:score.exercise,public_consent:score.public_consent}))}/>
     <div className="admin-overview-grid" style={{ marginTop: 16 }}>
       <section className="admin-panel admin-welcome-panel"><p className="admin-kicker">ATTENDANCE HISTORY</p><h2>Recent visits</h2>{attendance.length?attendance.map(row=><div className="fee-summary-row" key={row.id}><span>{row.attendance_date}</span><b>{row.verification_status === "staff_verified" ? "Staff verified" : "Front desk"}</b></div>):<p>No visits recorded yet.</p>}</section>
       <section className="admin-panel admin-fee-summary"><p className="admin-kicker">MEMBERSHIP FEES</p><h2>Fee status</h2>{fees.length?fees.map(fee=><div className="fee-summary-row" key={fee.id}><span>{fee.description} · {fee.due_date}</span><b>{fee.status} · ₹{Number(fee.balance).toLocaleString("en-IN")}</b></div>):<p>No fee records available.</p>}</section>

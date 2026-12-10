@@ -1,22 +1,11 @@
 import { NextResponse } from "next/server";
 import { getGymAdmin } from "@/lib/gym-admin";
 import { apiRateLimitResponse } from "@/lib/gym-rate-limit";
+import { isSameOriginRequest } from "@/lib/gym-feedback";
 
 export async function requireGymAdminResponse(request?: Request) {
   if (request && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
-    const origin = request.headers.get("origin");
-    let originMatches = false;
-    try {
-      const incoming = origin ? new URL(origin) : null;
-      const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-      const expectedHost = (forwardedHost || request.headers.get("host") || new URL(request.url).host).toLowerCase();
-      const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-      const expectedProtocol = forwardedProtocol ? `${forwardedProtocol.replace(/:$/, "")}:` : new URL(request.url).protocol;
-      originMatches = !!incoming && incoming.host.toLowerCase() === expectedHost && incoming.protocol === expectedProtocol;
-    } catch {
-      originMatches = false;
-    }
-    if (!originMatches) {
+    if (!isSameOriginRequest(request, process.env.APP_URL)) {
       return { admin: null, response: NextResponse.json({ error: "Request origin could not be verified." }, { status: 403 }) };
     }
   }

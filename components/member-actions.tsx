@@ -1,12 +1,10 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { getIndiaDate } from "@/lib/gym-management";
 
 type ScoreConsent = { id: string; exercise: string; public_consent: boolean };
 
-export function MemberActions({ memberId, approvedScores }: { memberId: string; approvedScores: ScoreConsent[] }) {
+export function MemberActions({ approvedScores }: { approvedScores: ScoreConsent[] }) {
   const [exercise, setExercise] = useState("deadlift");
   const [score, setScore] = useState("");
   const [busy, setBusy] = useState(false);
@@ -18,11 +16,8 @@ export function MemberActions({ memberId, approvedScores }: { memberId: string; 
   async function submitScore(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Please sign in again.");
-      const { error: saveError } = await supabase.from("gym_workout_scores").insert({ member_id: memberId, exercise, score_kg: Number(score), recorded_on: getIndiaDate(), submitted_by: user.id });
-      if (saveError) throw new Error("Score could not be submitted. Check the portal setup and try again.");
+      const response = await fetch("/api/member/actions", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "submit-score", exercise, scoreKg: Number(score) }) });
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "Score could not be submitted. Check the portal setup and try again.");
       setScore(""); setNotice("Score submitted for administrator review. It is not published until approved and you choose to share it.");
     } catch (reason) { setError((reason as Error).message); }
     finally { setBusy(false); }
@@ -55,10 +50,8 @@ export function MemberActions({ memberId, approvedScores }: { memberId: string; 
     try {
       const location = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }));
       if (location.coords.accuracy > 100) throw new Error("Location accuracy is too low. Move to a clearer area and try again, or ask staff to mark attendance.");
-      const supabase = createClient();
-      const { error: requestError } = await supabase.from("gym_attendance_verification_requests").insert({ member_id: memberId, attendance_date: getIndiaDate(), location_accuracy_m: Math.round(location.coords.accuracy * 100) / 100, camera_permission_granted: true });
-      if (requestError?.code === "23505") throw new Error("A request or attendance record already exists for today.");
-      if (requestError) throw new Error("Your request could not be submitted. Ask gym staff for help.");
+      const response = await fetch("/api/member/actions", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "attendance-request", locationAccuracyM: location.coords.accuracy }) });
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "Your request could not be submitted. Ask gym staff for help.");
       setNotice("Request sent for staff review. GPS and camera permission do not prove gym presence, clothing compliance, or live identity, so attendance is not marked automatically.");
       closeCamera();
     } catch (reason) {
@@ -69,10 +62,10 @@ export function MemberActions({ memberId, approvedScores }: { memberId: string; 
   }
   async function setConsent(id: string, consent: boolean) {
     setBusy(true); setError(""); setNotice("");
-    const { error: consentError } = await createClient().rpc("set_gym_score_public_consent", { p_score_id: id, p_consent: consent });
-    if (consentError) setError("Score sharing preference could not be saved. Try again later.");
-    else setNotice(consent ? "This approved score can now appear on the public leaderboard." : "Your score was removed from public leaderboard consent.");
-    setBusy(false);
+    try { const response = await fetch("/api/member/actions", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "score-consent", scoreId: id, consent }) });
+      if (!response.ok) setError("Score sharing preference could not be saved. Try again later.");
+      else setNotice(consent ? "This approved score can now appear on the public leaderboard." : "Your score was removed from public leaderboard consent.");
+    } catch { setError("Score sharing preference could not be saved. Try again later."); } finally { setBusy(false); }
   }
   return <section className="admin-panel admin-welcome-panel" style={{ marginTop: 16 }}>
     <p className="admin-kicker">YOUR NEXT STEPS</p><h2>Progress and attendance</h2>

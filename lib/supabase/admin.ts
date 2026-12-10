@@ -2,7 +2,7 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 
-/** Privileged Auth client: server-only and used only by the admin member-account route. */
+/** Server-only privileged client for Auth administration and narrowly scoped member-session RPCs; never use it for member data queries. */
 export function createSupabaseAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

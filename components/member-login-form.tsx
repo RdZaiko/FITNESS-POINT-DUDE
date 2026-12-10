@@ -2,7 +2,6 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 
 export function MemberLoginForm() {
   const router = useRouter();
@@ -15,8 +14,19 @@ export function MemberLoginForm() {
     const normalized = phone.trim().replace(/[\s()-]/g, "");
     if (!/^\+[1-9]\d{7,14}$/.test(normalized)) { setError("Enter your registered mobile number with country code, such as +919876543210."); setBusy(false); return; }
     try {
-      const { error: signInError } = await createClient().auth.signInWithPassword({ phone: normalized, password });
-      if (signInError) { setError("We could not sign you in. Check your registered number and password, or ask the gym administrator for help."); return; }
+      const response = await fetch("/api/member/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ phone: normalized, password }),
+      });
+      if (response.status === 429) { setError("Too many attempts. Please wait briefly and try again."); return; }
+      if (!response.ok) {
+        setError(response.status >= 500
+          ? "Member sign-in is temporarily unavailable. Please try again later."
+          : "We could not sign you in. Check your registered number and password, or ask the gym administrator for help.");
+        return;
+      }
       router.replace("/member"); router.refresh();
     } catch { setError("Member sign-in is temporarily unavailable. Please try again later."); }
     finally { setBusy(false); }

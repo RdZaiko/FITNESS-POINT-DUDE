@@ -134,20 +134,42 @@ Configure these variable names in the Hostinger Node.js app settings. Keep actua
 
 - NEXT_PUBLIC_SUPABASE_URL — URL for the intended Supabase project.
 - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY — publishable client key for that same project.
-- APP_URL — required server-side canonical site origin for feedback origin validation and direct-upload CORS. Production: https://fitnesspointdude.com. Use HTTPS and the origin only, with no path or route. Local development may use http://localhost:3000. Do not use a NEXT_PUBLIC_ name.
+- APP_URL — required server-side canonical site origin for feedback/member API origin validation and direct-upload CORS. Production: https://fitnesspointdude.com. Use HTTPS and the origin only, with no path or route. Local development may use http://localhost:3000. Do not use a NEXT_PUBLIC_ name.
 - NEXT_PUBLIC_TURNSTILE_SITE_KEY — public Cloudflare Turnstile site key used by the feedback widget.
 - TURNSTILE_SECRET_KEY — private server-side Cloudflare Siteverify key. Never use a NEXT_PUBLIC_ prefix.
 - GYM_FEEDBACK_SESSION_SECRET — private server-side signing/protection key with at least 32 cryptographically random bytes. Never use a NEXT_PUBLIC_ prefix.
+- GYM_MEMBER_LOGIN_RATE_LIMIT_SECRET — private server-side HMAC key with at least 32 cryptographically random bytes for shared phone/password login throttling. Member login fails closed if it is absent. Never use a NEXT_PUBLIC_ prefix.
+- GYM_MEMBER_SESSION_ROOT_SECRET — required private server-side key for opaque member sessions. Generate 32 cryptographically random bytes and encode them as unpadded base64url (exactly 43 characters). Never commit a real value or use a NEXT_PUBLIC_ prefix.
+- GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS — optional private server-side, comma-separated previous 43-character base64url root keys used only during key rotation. Do not include spaces or empty entries; at most four previous keys are supported. Never use a NEXT_PUBLIC_ prefix.
 - SUPABASE_SERVICE_ROLE_KEY — private server-side elevated Supabase service-role/secret API key. It is used for member account administration and by the feedback API for server-side feedback insertion and the service-role-only feedback rate-limit and Turnstile replay-protection RPCs. Never use a NEXT_PUBLIC_ prefix. Feedback moderation requests still use authenticated gym-admin checks; this elevated key does not replace admin authorization.
 
-Feedback submissions fail closed if APP_URL, either required Turnstile key, GYM_FEEDBACK_SESSION_SECRET, or the required Supabase key is missing or invalid. Keep proxy-header trust disabled.
+Feedback submissions fail closed if APP_URL, either required Turnstile key, GYM_FEEDBACK_SESSION_SECRET, or the required Supabase key is missing or invalid. Member sign-in also fails closed if GYM_MEMBER_LOGIN_RATE_LIMIT_SECRET or SUPABASE_SERVICE_ROLE_KEY is missing. Keep proxy-header trust disabled.
+
+Member session keys are required for member login and session resolution. Generate `GYM_MEMBER_SESSION_ROOT_SECRET` locally from 32 cryptographically random bytes encoded as unpadded base64url. For example, Node.js can produce the 43-character value with `node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))"`. Enter it directly in Hostinger; never commit it, expose it through a `NEXT_PUBLIC_` variable, or share it in chat or logs.
+
+For safe rotation, set the new key as `GYM_MEMBER_SESSION_ROOT_SECRET` and set `GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS` to the former current key followed by any older previous keys, separated by commas without spaces. New sessions use the current key while previous keys allow existing sessions to continue to resolve. Keep previous keys until all sessions created with them expire or are revoked, then remove them. Removing one too early makes those sessions unusable and requires members to sign in again. The code accepts up to four previous keys.
 
 To set the values safely:
 
 1. In Supabase, open Project Settings → API. Use the URL and publishable key for this same project. For SUPABASE_SERVICE_ROLE_KEY, use that project’s elevated service_role key or supported secret key; never put it in a NEXT_PUBLIC_ variable.
 2. In Cloudflare, use the Turnstile site key and matching secret key for the widget configured for fitnesspointdude.com and the feedback_submit action. Put only the site key in NEXT_PUBLIC_TURNSTILE_SITE_KEY; the secret belongs only in TURNSTILE_SECRET_KEY on the server.
-3. In Hostinger hPanel, open Websites → Manage for the Fitness Point Dude site → Node.js app settings → Environment variables. Add the names above, including APP_URL set exactly to https://fitnesspointdude.com in production. Generate GYM_FEEDBACK_SESSION_SECRET locally from at least 32 cryptographically random bytes and enter it directly in Hostinger; do not store it in the repository.
+3. In Hostinger hPanel, open Websites → Manage for the Fitness Point Dude site → Node.js app settings → Environment variables. Add the names above, including APP_URL set exactly to https://fitnesspointdude.com in production. Generate GYM_FEEDBACK_SESSION_SECRET and GYM_MEMBER_LOGIN_RATE_LIMIT_SECRET locally from at least 32 cryptographically random bytes each, and enter them directly in Hostinger; do not store them in the repository.
 4. Save the settings, then restart or rebuild the app so it loads them.
+
+### Member session migration order
+
+Apply member-session migrations only after the scaling and portal prerequisites, and only after checking which objects are already present. Do not rerun migrations already applied. The required order is:
+
+1. `supabase/migrations/202611230001_gym_admin_scaling.sql`
+2. `supabase/migrations/202611260001_gym_portal_and_audit.sql`
+3. `supabase/migrations/202612070001_gym_member_sessions.sql`
+4. `supabase/migrations/202612070002_gym_member_login_lookup.sql`
+5. `supabase/migrations/202612070003_gym_member_session_uncertain_refresh.sql`
+6. `supabase/migrations/202612070004_gym_member_session_rotation_ack.sql`
+7. `supabase/migrations/202612070005_gym_member_session_dispatch_start.sql`
+8. `supabase/migrations/202612070006_gym_member_session_expired_lease_reclaim.sql`
+
+Migration 006 must be applied after 005. It replaces only the refresh-claim RPC so an expired lease can be recovered when dispatch was never recorded; a lease with a dispatch marker remains ineligible. Validate the target database state and run the session race test in a disposable local PostgreSQL database before applying pending migrations to any shared environment.
 
 ### Feedback replay migration status
 
@@ -191,6 +213,7 @@ Do not use **static export** for this project: the admin pages and API routes ne
 - **“Not authorized” or empty lists after login:** verify the account is allow-listed and that every gym table has RLS enabled with the expected policy. Do not make tables public to fix this.
 - **A future payment date is rejected:** use today or an earlier date in India time. Future payments are intentionally blocked by the app and database function.
 - **Member account creation says setup is unavailable:** confirm `SUPABASE_SERVICE_ROLE_KEY` is present as a private Hostinger server variable and belongs to the same Supabase project. Never expose it in browser-visible settings or messages.
+- **Member phone/password login fails:** keep Supabase Email/password authentication enabled and set the server-only `GYM_MEMBER_LOGIN_RATE_LIMIT_SECRET` to at least 32 cryptographically random bytes in Hostinger. The app resolves the registered phone privately and signs in using an internal identifier derived from the member UUID; the identifier is not shown in the interface. This flow does not require Supabase Phone provider, SMS, or Twilio. Existing linked accounts need an administrator password reset once after deploying the updated account route so their Auth user receives the internal identifier.
 - **Admin APIs say protection is not configured:** confirm the 23 migration is applied before the 26 migration. The shared rate limiter is intentionally required for administrative APIs.
 - **Member portal/challenges/leaderboard say setup is pending:** verify whether the 26 migration was applied once, after the 23 migration. Do not rerun either migration; inspect the Supabase error and existing schema first.
 - **Port 3000 is busy during local preview:** close the other development-server window before starting another local server. Hostinger uses its assigned Node.js port and does not need your Windows port 3000.

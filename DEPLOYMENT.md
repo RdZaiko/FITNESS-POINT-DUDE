@@ -19,14 +19,39 @@ Add these names in the Hostinger app's environment-variable settings. This repos
 
 - NEXT_PUBLIC_SUPABASE_URL — URL for the intended Supabase project.
 - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY — that project's publishable client key.
-- APP_URL — required server-side canonical app origin for feedback origin validation and direct-upload CORS. Production: https://fitnesspointdude.com. Use HTTPS and the origin only, with no path or route. Local development may use http://localhost:3000. Do not prefix it with NEXT_PUBLIC_.
+- APP_URL — required server-side canonical app origin for feedback and member API origin validation and direct-upload CORS. Production: https://fitnesspointdude.com. Use HTTPS and the origin only, with no path or route. Local development may use http://localhost:3000. Do not prefix it with NEXT_PUBLIC_.
 - NEXT_PUBLIC_TURNSTILE_SITE_KEY — public Cloudflare Turnstile site key rendered by the feedback form.
 - TURNSTILE_SECRET_KEY — server-only Cloudflare Siteverify secret. Never prefix it with NEXT_PUBLIC_.
 - GYM_FEEDBACK_SESSION_SECRET — server-only signing and feedback-protection key; provide at least 32 cryptographically random bytes. Never prefix it with NEXT_PUBLIC_.
+- GYM_MEMBER_LOGIN_RATE_LIMIT_SECRET — server-only HMAC key for distributed member login throttling; provide at least 32 cryptographically random bytes. Member sign-in fails closed if it is missing. Never prefix it with NEXT_PUBLIC_.
+- GYM_MEMBER_SESSION_ROOT_SECRET — required server-only root key for opaque member sessions. Generate 32 cryptographically random bytes and encode them as unpadded base64url (exactly 43 characters). Never commit a real value or prefix it with NEXT_PUBLIC_.
+- GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS — optional server-only, comma-separated list of previous 43-character base64url root keys, used only during key rotation. Do not include spaces or empty entries; at most four previous keys are supported. Never prefix it with NEXT_PUBLIC_.
 - SUPABASE_SERVICE_ROLE_KEY — server-only elevated Supabase service-role/secret API key. It supports member account administration and the feedback API's server-side insertion plus service-role-only rate-limit and Turnstile replay-protection RPCs. Keep it private and never prefix it with NEXT_PUBLIC_. Feedback moderation endpoints separately authorize the signed-in gym admin through the existing admin checks; this key is not a substitute for that authorization.
 
 Feedback submissions fail closed if APP_URL, either required Turnstile key, the feedback session secret, or the needed Supabase key is missing or invalid. Keep the production origin canonical and redirect hostname aliases to it. Do not enable proxy-header trust.
 
+Member login uses the member's registered phone as the username but authenticates through Supabase email/password with a stable, non-deliverable identifier derived from the member UUID. Keep Supabase Email provider/password sign-in enabled; no email is sent for these confirmed internal identifiers. Do not enable the Phone provider or configure SMS for this flow. Set `GYM_MEMBER_LOGIN_RATE_LIMIT_SECRET` privately in Hostinger before deployment.
+
+### Member session key generation and rotation
+
+Generate `GYM_MEMBER_SESSION_ROOT_SECRET` locally with a cryptographically secure generator. For example, Node.js can produce the required 32 random bytes as a 43-character base64url value with `node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))"`. Enter the value directly into Hostinger; never commit it, put it in a browser variable, or share it in chat or logs.
+
+During rotation, generate a new root and set it as `GYM_MEMBER_SESSION_ROOT_SECRET`. Put the former current key first in `GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS`, followed by any older previous keys, comma-separated with no spaces. New sessions use the current key; previous keys let existing sessions continue to resolve. Keep each previous key until every session created with it has expired or been revoked, then remove it. Removing a key early makes those sessions unusable and members must sign in again. Up to four previous keys are supported.
+
+### Member session migration order
+
+Apply member-session migrations only after the scaling and portal prerequisites, and only after checking which objects are already present. Do not rerun migrations already applied. The required order is:
+
+1. `supabase/migrations/202611230001_gym_admin_scaling.sql`
+2. `supabase/migrations/202611260001_gym_portal_and_audit.sql`
+3. `supabase/migrations/202612070001_gym_member_sessions.sql`
+4. `supabase/migrations/202612070002_gym_member_login_lookup.sql`
+5. `supabase/migrations/202612070003_gym_member_session_uncertain_refresh.sql`
+6. `supabase/migrations/202612070004_gym_member_session_rotation_ack.sql`
+7. `supabase/migrations/202612070005_gym_member_session_dispatch_start.sql`
+8. `supabase/migrations/202612070006_gym_member_session_expired_lease_reclaim.sql`
+
+Migration 006 must be applied after 005. It replaces only the refresh-claim RPC so an expired lease can be recovered when dispatch was never recorded; a lease with a dispatch marker remains ineligible. Validate the target database state and run the session race test in a disposable local PostgreSQL database before applying pending migrations to any shared environment.
 The separate migration supabase/migrations/202611280001_gym_feedback_turnstile_replay.sql must run after the five feedback/events migrations in FITNESS_POINT_DUDE_PENDING_FEATURE_MIGRATIONS_2026-11-27.sql on a fresh database. It has already been applied to the current production database; do not reapply it there.
 
 Never use the Supabase service-role/secret key in a browser-visible variable. After saving environment settings, rebuild/restart the app so the new configuration is loaded.

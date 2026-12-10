@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { databaseError, invalidRequest, requireGymAdminResponse } from "@/lib/gym-admin-api";
+import { memberAuthEmail } from "@/lib/member-login";
+import { revokeAllGymMemberSessionsForAuthUser } from "@/lib/gym-member-session";
 
 const accountSchema = z.object({ password: z.string().min(12).max(128) });
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -39,13 +41,13 @@ export async function POST(
   try {
     const serviceClient = createSupabaseAdminClient();
     const { data: created, error: createError } = await serviceClient.auth.admin.createUser({
-      phone: member.phone_e164,
+      email: memberAuthEmail(member.id),
+      email_confirm: true,
       password: parsed.data.password,
-      phone_confirm: true,
       user_metadata: { gym_member: true },
     });
     if (createError || !created.user) {
-      return NextResponse.json({ error: "Could not create this member login. Check the phone number and Supabase phone sign-in settings." }, { status: 400 });
+      return NextResponse.json({ error: "Could not create this member login. Check the member record and Supabase Auth setup." }, { status: 400 });
     }
 
     let linkError = false;
@@ -87,8 +89,19 @@ export async function PUT(
   if (memberError) return databaseError();
   if (!member?.auth_user_id) return NextResponse.json({ error: "This member does not have a login account yet." }, { status: 404 });
   try {
-    const { error } = await createSupabaseAdminClient().auth.admin.updateUserById(member.auth_user_id, { password: parsed.data.password });
+    const { error } = await createSupabaseAdminClient().auth.admin.updateUserById(member.auth_user_id, {
+      email: memberAuthEmail(member.id),
+      email_confirm: true,
+      password: parsed.data.password,
+    });
     if (error) return NextResponse.json({ error: "Could not reset this member password." }, { status: 400 });
+    try {
+      await revokeAllGymMemberSessionsForAuthUser(member.auth_user_id);
+    } catch {
+      return NextResponse.json({
+        error: "The password was updated, but existing member sessions could not be revoked. Retry the reset or contact support before confirming it.",
+      }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ error: "Member account setup is unavailable. A server-only Supabase admin key must be configured." }, { status: 503 });
