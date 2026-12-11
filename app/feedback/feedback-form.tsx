@@ -170,9 +170,10 @@ export function FeedbackForm() {
       onReady={() => setScriptReady(true)}
       onError={() => setWidgetState("error")}
     />}
-    <label className={styles.field}>Your name
-      <input name="name" autoComplete="name" minLength={2} maxLength={80} required placeholder="How should we address you?" />
-    </label>
+    <div className={styles.field}>
+      <label htmlFor="feedback-name">Your name</label>
+      <input id="feedback-name" name="name" autoComplete="name" minLength={2} maxLength={80} required placeholder="How should we address you?" />
+    </div>
     <fieldset className={styles.ratingField}>
       <legend>Your rating</legend>
       <div className={styles.stars} role="radiogroup" aria-label="Rate your experience from 1 to 5 stars">
@@ -185,10 +186,11 @@ export function FeedbackForm() {
       </div>
       <span className={styles.ratingHint}>{rating ? `${rating} out of 5` : "Select a star rating"}</span>
     </fieldset>
-    <label className={styles.field}>Your feedback
-      <textarea name="message" minLength={10} maxLength={2000} rows={6} required placeholder="Tell us about your experience at Fitness Point Dude." />
+    <div className={styles.field}>
+      <label htmlFor="feedback-message">Your feedback</label>
+      <textarea id="feedback-message" name="message" minLength={10} maxLength={2000} rows={6} required placeholder="Tell us about your experience at Fitness Point Dude." />
       <span className={styles.fieldHint}>10–2,000 characters</span>
-    </label>
+    </div>
     <label className={styles.consent}>
       <input name="publicConsent" type="checkbox" />
       <span>I give Fitness Point Dude permission to display my name and feedback publicly if it is approved. My feedback can still be sent without public display consent.</span>

@@ -8,7 +8,7 @@ export const gym = {
   tagline: "Transform Your Body, Transform Your Life.",
   description:
     "Fitness Point Dude is a gym in Shahbad Dairy, Rohini, Delhi, with training options for weight loss, weight gain, strength, and general fitness goals.",
-  brandColors: { background: "#080808", text: "#FFFFFF", accent: "#E50914" },
+  brandColors: { background: "#111318", text: "#F5F5F5", accent: "#E63946" },
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "https://fitnesspointdude.com",
   logoUrl: "/fitness-mark.svg", // Existing project gym mark; replace with the official logo if supplied.
   phone: "+919911474644",
