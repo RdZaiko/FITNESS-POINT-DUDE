@@ -4,9 +4,9 @@ import { apiRateLimitResponse } from "@/lib/gym-rate-limit";
 import { isSameOriginRequest, readFeedbackBody } from "@/lib/gym-feedback";
 import {
   createGymMemberSession,
+  getGymMemberSessionKeyConfigurationCategory,
   GymMemberSessionCreateRejectedError,
   GymMemberSessionRpcError,
-  validateGymMemberSessionKeyConfiguration,
 } from "@/lib/gym-member-session";
 import { setGymMemberSessionCookie, clearLegacySupabaseAuthCookies } from "@/lib/gym-member-session-cookie";
 import { memberAuthEmail, memberLoginInputSchema, memberLoginRateLimitFingerprint, normalizeMemberPhone } from "@/lib/member-login";
@@ -32,7 +32,16 @@ type LoginFailureStage =
 
 function logServiceFailure(
   stage: LoginFailureStage,
-  category: "missing_configuration" | "dependency_error" | "invalid_response" | "exception" | "returned_false" | "FAIL",
+  category:
+    | "missing_configuration"
+    | "dependency_error"
+    | "invalid_response"
+    | "exception"
+    | "returned_false"
+    | "root_key_format_failure"
+    | "previous_key_format_failure"
+    | "duplicate_key_identifiers"
+    | "key_derivation_failure",
   details: { code?: string; status?: number } = {},
 ): void {
   // Log only fixed labels. Never attach the request, provider error, phone,
@@ -40,10 +49,10 @@ function logServiceFailure(
   console.error("[member-login] service unavailable", { stage, category, ...details });
 }
 
-function logSessionKeyValidationPass(): void {
+function logSessionKeyValidation(category: "valid_configuration"): void {
   console.info("[member-login] session key validation", {
     stage: "session_key_validation",
-    category: "PASS",
+    category,
   });
 }
 
@@ -123,11 +132,12 @@ export async function POST(request: Request) {
     }
 
     failureStage = "session_key_validation";
-    if (!validateGymMemberSessionKeyConfiguration()) {
-      logServiceFailure("session_key_validation", "FAIL");
+    const keyConfiguration = getGymMemberSessionKeyConfigurationCategory();
+    if (keyConfiguration !== "valid_configuration") {
+      logServiceFailure("session_key_validation", keyConfiguration);
       return jsonError(SERVICE_FAILURE, 503);
     }
-    logSessionKeyValidationPass();
+    logSessionKeyValidation(keyConfiguration);
 
     failureStage = "session_encryption";
     const expiresAt = new Date(Date.now() + SESSION_LIFETIME_MS);

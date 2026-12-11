@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   clearLegacy: vi.fn(),
   rpc: vi.fn(),
   signInWithPassword: vi.fn(),
-  validateKeys: vi.fn(),
+  keyConfigurationCategory: vi.fn(),
   CreateRejectedError: class extends Error {},
   RpcError: class extends Error {
     code?: string;
@@ -27,7 +27,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: mocks.create
 vi.mock("@/lib/supabase/config", () => ({ getSupabaseConfig: mocks.getSupabaseConfig }));
 vi.mock("@/lib/gym-member-session", () => ({
   createGymMemberSession: mocks.createGymMemberSession,
-  validateGymMemberSessionKeyConfiguration: mocks.validateKeys,
+  getGymMemberSessionKeyConfigurationCategory: mocks.keyConfigurationCategory,
   GymMemberSessionCreateRejectedError: mocks.CreateRejectedError,
   GymMemberSessionRpcError: mocks.RpcError,
 }));
@@ -79,7 +79,7 @@ describe("opaque member login API", () => {
       onStage?.("session_create_rpc");
       return { cookie: "opaque-cookie", expiresAt: new Date(Date.now() + 60_000).toISOString() };
     });
-    mocks.validateKeys.mockReturnValue(true);
+    mocks.keyConfigurationCategory.mockReturnValue("valid_configuration");
   });
 
   it("authenticates with the internal UUID email, persists only opaque session state, and returns no credentials", async () => {
@@ -100,7 +100,7 @@ describe("opaque member login API", () => {
     }), expect.any(Function));
     expect(info).toHaveBeenCalledWith("[member-login] session key validation", {
       stage: "session_key_validation",
-      category: "PASS",
+      category: "valid_configuration",
     });
     expect(mocks.setCookie).toHaveBeenCalledWith(response, "opaque-cookie", expect.any(String));
     expect(mocks.clearLegacy).toHaveBeenCalledWith(response, request);
@@ -199,18 +199,23 @@ describe("opaque member login API", () => {
     expect(JSON.stringify(logger.mock.calls)).not.toContain("private response detail");
   });
 
-  it("logs only FAIL when session key configuration is invalid", async () => {
+  it.each([
+    "root_key_format_failure",
+    "previous_key_format_failure",
+    "duplicate_key_identifiers",
+  ] as const)("logs safe session key category %s without values", async (category) => {
     const logger = vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.validateKeys.mockReturnValue(false);
+    mocks.keyConfigurationCategory.mockReturnValue(category);
 
     const response = await POST(makeRequest());
 
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "Member sign-in is temporarily unavailable. Please try again later." });
-    expect(logger).toHaveBeenCalledWith("[member-login] service unavailable", {
+    expect(logger).toHaveBeenLastCalledWith("[member-login] service unavailable", {
       stage: "session_key_validation",
-      category: "FAIL",
+      category,
     });
+    expect(JSON.stringify(logger.mock.calls)).not.toContain("private response detail");
     expect(mocks.createGymMemberSession).not.toHaveBeenCalled();
   });
 

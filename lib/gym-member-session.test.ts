@@ -24,6 +24,7 @@ import {
   digestGymMemberSessionCookie,
   encryptGymMemberTokenEnvelope,
   generateGymMemberSessionCookie,
+  getGymMemberSessionKeyConfigurationCategory,
   markGymMemberSessionRefreshDispatched,
   markGymMemberSessionRefreshUncertain,
   releaseGymMemberSessionRefresh,
@@ -138,14 +139,27 @@ describe("server-side gym member session primitives", () => {
     expect(() => digestGymMemberSessionCookie(makeSessionCookie())).toThrow("Member session cryptography is not configured correctly.");
   });
 
-  it("validates the current and optional previous key ring without exposing key material", () => {
+  it("returns fixed categories for current and previous key-ring validation outcomes", () => {
     expect(validateGymMemberSessionKeyConfiguration()).toBe(true);
+    expect(getGymMemberSessionKeyConfigurationCategory()).toBe("valid_configuration");
     process.env.GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS = `${ROOT_B},${ROOT_A}`;
     expect(validateGymMemberSessionKeyConfiguration()).toBe(false);
+    expect(getGymMemberSessionKeyConfigurationCategory()).toBe("duplicate_key_identifiers");
     process.env.GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS = ROOT_B;
     expect(validateGymMemberSessionKeyConfiguration()).toBe(true);
+    expect(getGymMemberSessionKeyConfigurationCategory()).toBe("valid_configuration");
     process.env.GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS = `${ROOT_B}, ${ROOT_A}`;
     expect(validateGymMemberSessionKeyConfiguration()).toBe(false);
+    expect(getGymMemberSessionKeyConfigurationCategory()).toBe("previous_key_format_failure");
+    process.env.GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS = "bad-key";
+    expect(getGymMemberSessionKeyConfigurationCategory()).toBe("previous_key_format_failure");
+    process.env.GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS = ROOT_B.slice(0, 38);
+    expect(getGymMemberSessionKeyConfigurationCategory()).toBe("previous_key_format_failure");
+    delete process.env.GYM_MEMBER_SESSION_PREVIOUS_ROOT_SECRETS;
+    process.env.GYM_MEMBER_SESSION_ROOT_SECRET = "malformed";
+    expect(getGymMemberSessionKeyConfigurationCategory()).toBe("root_key_format_failure");
+    delete process.env.GYM_MEMBER_SESSION_ROOT_SECRET;
+    expect(getGymMemberSessionKeyConfigurationCategory()).toBe("root_key_format_failure");
   });
 
   it("creates a session using only a digest and ciphertext in the database payload", async () => {

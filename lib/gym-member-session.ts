@@ -71,6 +71,24 @@ type SessionRpcName =
   | "cleanup_expired_gym_member_sessions";
 
 export type GymMemberSessionCreateStage = "session_encryption" | "session_create_rpc";
+export type GymMemberSessionKeyConfigurationCategory =
+  | "root_key_format_failure"
+  | "previous_key_format_failure"
+  | "duplicate_key_identifiers"
+  | "key_derivation_failure"
+  | "valid_configuration";
+
+type GymMemberSessionKeyConfigurationFailure = Exclude<GymMemberSessionKeyConfigurationCategory, "valid_configuration">;
+
+class GymMemberSessionKeyConfigurationError extends Error {
+  readonly category: GymMemberSessionKeyConfigurationFailure;
+
+  constructor(category: GymMemberSessionKeyConfigurationFailure) {
+    super("Member session cryptography is not configured correctly.");
+    this.name = "GymMemberSessionKeyConfigurationError";
+    this.category = category;
+  }
+}
 
 export class GymMemberSessionRpcError extends Error {
   readonly code?: string;
@@ -92,16 +110,16 @@ export class GymMemberSessionCreateRejectedError extends Error {
   }
 }
 
-function configurationError(): Error {
-  return new Error("Member session cryptography is not configured correctly.");
+function configurationError(category: GymMemberSessionKeyConfigurationFailure): GymMemberSessionKeyConfigurationError {
+  return new GymMemberSessionKeyConfigurationError(category);
 }
 
-function decodeRootSecret(value: string): Buffer {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(value)) throw configurationError();
+function decodeRootSecret(value: string, category: "root_key_format_failure" | "previous_key_format_failure"): Buffer {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(value)) throw configurationError(category);
   const decoded = Buffer.from(value, "base64url");
   if (decoded.length !== ROOT_KEY_BYTES || decoded.toString("base64url") !== value) {
     decoded.fill(0);
-    throw configurationError();
+    throw configurationError(category);
   }
   return decoded;
 }
@@ -116,25 +134,26 @@ function keyIdFor(root: Buffer): string {
 
 function loadKeyRing(): SessionKey[] {
   const currentRoot = process.env[ROOT_SECRET_ENV];
-  if (!currentRoot) throw configurationError();
+  if (!currentRoot) throw configurationError("root_key_format_failure");
 
   const previousRaw = process.env[PREVIOUS_ROOT_SECRETS_ENV];
   const previousRoots = previousRaw === undefined || previousRaw === ""
     ? []
     : previousRaw.split(",");
   if (previousRoots.length > 4 || previousRoots.some((value) => value.length === 0 || value.trim() !== value)) {
-    throw configurationError();
+    throw configurationError("previous_key_format_failure");
   }
 
   const roots = [currentRoot, ...previousRoots];
   const keys: SessionKey[] = [];
   const ids = new Set<string>();
   try {
-    for (const encoded of roots) {
-      const root = decodeRootSecret(encoded);
+    for (const [index, encoded] of roots.entries()) {
+      const category = index === 0 ? "root_key_format_failure" : "previous_key_format_failure";
+      const root = decodeRootSecret(encoded, category);
       try {
         const id = keyIdFor(root);
-        if (ids.has(id)) throw configurationError();
+        if (ids.has(id)) throw configurationError("duplicate_key_identifiers");
         ids.add(id);
         keys.push({
           id,
@@ -148,9 +167,9 @@ function loadKeyRing(): SessionKey[] {
     return keys;
   } catch (error) {
     wipeKeyRing(keys);
-    throw error instanceof Error && error.message === "Member session cryptography is not configured correctly."
+    throw error instanceof GymMemberSessionKeyConfigurationError
       ? error
-      : configurationError();
+      : configurationError("key_derivation_failure");
   }
 }
 
@@ -172,10 +191,15 @@ function withKeyRing<T>(callback: (keys: SessionKey[]) => T): T {
 
 /** Validate the configured current and previous keys without returning any key material. */
 export function validateGymMemberSessionKeyConfiguration(): boolean {
+  return getGymMemberSessionKeyConfigurationCategory() === "valid_configuration";
+}
+
+/** Return only a fixed diagnostic category; never return key material or input text. */
+export function getGymMemberSessionKeyConfigurationCategory(): GymMemberSessionKeyConfigurationCategory {
   try {
-    return withKeyRing(() => true);
-  } catch {
-    return false;
+    return withKeyRing(() => "valid_configuration" as const);
+  } catch (error) {
+    return error instanceof GymMemberSessionKeyConfigurationError ? error.category : "key_derivation_failure";
   }
 }
 
