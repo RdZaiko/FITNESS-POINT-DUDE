@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import "./globals.css";
+import "./fitness-point-design.css";
 import { gym } from "@/lib/gym-config";
 
 export const metadata: Metadata = {

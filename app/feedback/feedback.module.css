@@ -2,10 +2,11 @@
 .layout { display: grid; grid-template-columns: minmax(290px, .86fr) minmax(0, 1.14fr); align-items: start; gap: 26px; }
 .formPanel { position: sticky; top: 102px; }
 .formPanel > p { margin-bottom: 24px; }
-.form { display: grid; gap: 19px; }
-.field { display: grid; gap: 8px; color: #e5e5e5; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
-.field input,.field textarea { width: 100%; border: 1px solid #ffffff24; border-radius: 2px; background: #090909; color: #fff; padding: 13px 14px; font: inherit; font-size: 12px; font-weight: 400; letter-spacing: normal; }
-.field textarea { min-height: 138px; resize: vertical; line-height: 1.6; }
+.form { display: grid; width: 100%; min-width: 0; gap: 19px; }
+.field { display: grid; width: 100%; min-width: 0; gap: 8px; color: #e5e5e5; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+.field > label { display: block; line-height: 1.4; }
+.field input,.field textarea { box-sizing: border-box; display: block; min-width: 0; width: 100%; max-width: 100%; border: 1px solid #ffffff24; border-radius: 2px; background: #090909; color: #fff; padding: 13px 14px; font: inherit; font-size: 12px; font-weight: 400; letter-spacing: normal; }
+.field textarea { min-height: 138px; align-self: stretch; resize: vertical; line-height: 1.6; }
 .field input::placeholder,.field textarea::placeholder { color: #777; }
 .field input:focus,.field textarea:focus { border-color: var(--red); outline: 2px solid #e5091424; }
 .fieldHint,.ratingHint { color: #888; font-size: 10px; font-weight: 400; letter-spacing: 0; }
@@ -16,7 +17,9 @@
 .starButton:hover,.selectedStar { border-color: #e50914; color: #e50914; }
 .starButton:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .consent { display: grid; grid-template-columns: 18px 1fr; align-items: start; gap: 10px; color: #aaa; font-size: 10px; line-height: 1.6; }
+.consent { min-width: 0; }
 .consent input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: #e50914; }
+.consent span { min-width: 0; overflow-wrap: anywhere; }
 .form button[type=submit] { justify-self: start; gap: 9px; }
 .form button:disabled { cursor: not-allowed; opacity: .5; }
 .status { display: flex; align-items: flex-start; gap: 8px; margin: -4px 0 0; font-size: 11px; line-height: 1.55; }
