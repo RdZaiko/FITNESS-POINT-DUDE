@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CalendarDays, ImageOff, Pin, RefreshCw, Tag } from "lucide-react";
+import { CalendarDays, Pin, RefreshCw, Tag } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { loadPublicGymEventsOffers, type PublicGymEventOffer } from "@/lib/gym-events-offers";
 import styles from "./events-offers.module.css";
@@ -71,15 +71,6 @@ export function EventsOffersList() {
     <div className={styles.grid}>
       {state.entries.map((entry) => (
         <article className={`gym-public-panel ${styles.card}`} key={entry.id}>
-          {entry.image_url ? (
-            <div className={styles.imageFrame}>
-              {/* Public image URLs can use gym-owned storage or a supplied HTTPS image host. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={entry.image_url} alt={entry.title} loading="lazy" />
-            </div>
-          ) : (
-            <div className={styles.imagePlaceholder} aria-hidden="true"><ImageOff size={25} /></div>
-          )}
           <div className={styles.cardBody}>
             <div className={styles.badges}>
               <span className={styles.type}><Tag size={13} />{entry.event_type === "event" ? "EVENT" : "OFFER"}</span>

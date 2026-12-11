@@ -7,7 +7,7 @@ import {
   gymEventOfferMutationSchema,
 } from "@/lib/gym-events-offers-admin";
 
-const eventFields = "id,title,description,image_url,event_type,start_date,end_date,status,is_pinned,created_at";
+const eventFields = "id,title,description,event_type,start_date,end_date,status,is_pinned,created_at";
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, context: RouteContext) {

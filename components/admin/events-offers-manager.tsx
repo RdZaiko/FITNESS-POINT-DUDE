@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import Image from "next/image";
-import { Archive, CalendarDays, Edit3, Eye, EyeOff, Image as ImageIcon, Pin, PinOff, Plus, Tag, Trash2, X } from "lucide-react";
+import { Archive, CalendarDays, Edit3, Eye, EyeOff, Pin, PinOff, Plus, Tag, Trash2, X } from "lucide-react";
 import { apiJson } from "@/components/admin/admin-data";
 import { gymEventOfferDraftSchema, type GymEventOfferStatus } from "@/lib/gym-events-offers-admin";
 import type { PublicGymEventOffer } from "@/lib/gym-events-offers";
@@ -11,7 +10,7 @@ import styles from "./events-offers-manager.module.css";
 type EventOffer = PublicGymEventOffer & { status: GymEventOfferStatus };
 type Draft = Omit<PublicGymEventOffer, "id" | "is_pinned" | "created_at">;
 type StatusFilter = "all" | GymEventOfferStatus;
-const blankDraft = (): Draft => ({ title: "", description: "", image_url: "", event_type: "event", start_date: "", end_date: "" });
+const blankDraft = (): Draft => ({ title: "", description: "", event_type: "event", start_date: "", end_date: "" });
 const statusLabels: Record<GymEventOfferStatus, string> = { draft: "Draft", published: "Published", hidden: "Hidden", archived: "Archived" };
 
 type EventsResponse = { events: EventOffer[] };
@@ -52,7 +51,6 @@ export function EventsOffersManager() {
     setDraft(row ? {
       title: row.title,
       description: row.description,
-      image_url: row.image_url,
       event_type: row.event_type,
       start_date: row.start_date,
       end_date: row.end_date,
@@ -137,9 +135,6 @@ export function EventsOffersManager() {
       {loading ? <p className={styles.empty} role="status">Loading events and offers…</p>
         : rows.length === 0 ? <div className={styles.empty}><CalendarDays size={25} /><b>No entries found.</b><span>Create an event or offer to get started.</span></div>
           : <div className={styles.list}>{rows.map((row) => <article className={styles.card} key={row.id}>
-            <div className={styles.thumbnail}>
-              {row.image_url ? <><Image src={row.image_url} alt="" width={320} height={160} unoptimized /></> : <ImageIcon size={19} aria-hidden="true" />}
-            </div>
             <div className={styles.details}>
               <div className={styles.cardTop}><div className={styles.titleLine}><span className={styles.type}><Tag size={13} />{row.event_type}</span><span className={`${styles.status} ${styles[`status_${row.status}`]}`}>{statusLabels[row.status]}</span>{row.is_pinned && <span className={styles.pinned}><Pin size={12} fill="currentColor" />Pinned</span>}</div><h2>{row.title}</h2></div>
               <p className={styles.description}>{row.description}</p>
@@ -163,7 +158,6 @@ export function EventsOffersManager() {
         <label>Title<input required minLength={3} maxLength={120} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
         <label>Type<select value={draft.event_type} onChange={(event) => setDraft({ ...draft, event_type: event.target.value as Draft["event_type"] })}><option value="event">Event</option><option value="offer">Offer</option></select></label>
         <label className={styles.wide}>Description<textarea required maxLength={5000} rows={5} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
-        <label className={styles.wide}>Image URL <span className="admin-optional">Optional · HTTPS or site-relative path</span><input type="text" inputMode="url" maxLength={1000} placeholder="https://… or /images/…" value={draft.image_url} onChange={(event) => setDraft({ ...draft, image_url: event.target.value })} /></label>
         <label>Start date<input required type="date" value={draft.start_date} onChange={(event) => setDraft({ ...draft, start_date: event.target.value, end_date: event.target.value && event.target.value > draft.end_date ? event.target.value : draft.end_date })} /></label>
         <label>End date<input required type="date" min={draft.start_date || undefined} value={draft.end_date} onChange={(event) => setDraft({ ...draft, end_date: event.target.value })} /></label>
         {formError && <p className={`admin-form-error ${styles.wide}`} role="alert">{formError}</p>}

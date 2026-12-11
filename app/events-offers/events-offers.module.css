@@ -1,8 +1,5 @@
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px; }
 .card { min-width: 0; overflow: hidden; padding: 0; }
-.imageFrame,.imagePlaceholder { display: grid; width: 100%; aspect-ratio: 16 / 10; place-items: center; overflow: hidden; border-bottom: 1px solid #ffffff1c; background: #111; color: #777; }
-.imageFrame img { width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease; }
-.card:hover .imageFrame img { transform: scale(1.025); }
 .cardBody { display: grid; align-content: start; gap: 13px; padding: 21px; }
 .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 21px; }
 .type,.pinned { display: inline-flex; align-items: center; gap: 6px; font-size: 8px; font-weight: 800; letter-spacing: .12em; }
@@ -18,5 +15,4 @@
 .state button { display: inline-flex; align-items: center; gap: 8px; }
 .emptyIcon { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #e5091466; color: var(--red); }
 @media(max-width:900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media(max-width:600px) { .grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } .imageFrame,.imagePlaceholder { aspect-ratio: 16 / 9; } .cardBody { gap: 11px; padding: 18px; } }
-@media(prefers-reduced-motion:reduce) { .imageFrame img { transition: none; } .card:hover .imageFrame img { transform: none; } }
+@media(max-width:600px) { .grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } .cardBody { gap: 11px; padding: 18px; } }

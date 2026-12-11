@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { readAdminJsonBody } from "@/lib/gym-admin-body";
 import { databaseError, invalidRequest, requireGymAdminResponse } from "@/lib/gym-admin-api";
 import { gymEventOfferCreateSchema, gymEventOfferStatuses } from "@/lib/gym-events-offers-admin";
+import { loadAdminGymEventsOffers } from "@/lib/gym-events-offers";
 
-const eventFields = "id,title,description,image_url,event_type,start_date,end_date,status,is_pinned,created_at";
+const eventFields = "id,title,description,event_type,start_date,end_date,status,is_pinned,created_at";
 
 export async function GET(request: Request) {
   const { admin, response } = await requireGymAdminResponse(request);
@@ -11,11 +12,12 @@ export async function GET(request: Request) {
   const status = new URL(request.url).searchParams.get("status") ?? "all";
   if (!gymEventOfferStatuses.includes(status as typeof gymEventOfferStatuses[number])) return invalidRequest();
 
-  let query = admin.supabase.from("gym_events_offers").select(eventFields);
-  if (status !== "all") query = query.eq("status", status);
-  const { data, error } = await query.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200);
-  if (error) return databaseError();
-  return NextResponse.json({ events: data ?? [] });
+  try {
+    const events = await loadAdminGymEventsOffers(admin.supabase, status);
+    return NextResponse.json({ events });
+  } catch {
+    return databaseError();
+  }
 }
 
 export async function POST(request: Request) {

@@ -9,7 +9,6 @@ import {
 const valid = {
   title: "Winter open house",
   description: "Meet the coaching team and tour the gym.",
-  image_url: "/images/open-house.jpg",
   event_type: "event" as const,
   start_date: "2026-12-01",
   end_date: "2026-12-02",
@@ -23,24 +22,27 @@ function getChanges(result: ReturnType<typeof buildGymEventOfferChanges>) {
 }
 
 describe("gym Events & Offers validation", () => {
-  it("accepts valid event and offer details with HTTPS or site-relative images", () => {
+  it("accepts valid text, type and date details", () => {
     expect(gymEventOfferCreateSchema.safeParse(valid).success).toBe(true);
-    expect(gymEventOfferCreateSchema.safeParse({ ...valid, event_type: "offer", image_url: "https://example.com/offer.jpg" }).success).toBe(true);
-    expect(gymEventOfferCreateSchema.safeParse({ ...valid, image_url: "" }).success).toBe(true);
+    expect(gymEventOfferCreateSchema.safeParse({ ...valid, event_type: "offer" }).success).toBe(true);
   });
 
-  it("rejects invalid required fields, dates, reversed ranges, and unsafe image URLs", () => {
+  it("rejects invalid required fields, dates, and reversed ranges", () => {
     expect(gymEventOfferCreateSchema.safeParse({ ...valid, title: "  " }).success).toBe(false);
     expect(gymEventOfferCreateSchema.safeParse({ ...valid, event_type: "challenge" }).success).toBe(false);
     expect(gymEventOfferCreateSchema.safeParse({ ...valid, start_date: "2026-02-30" }).success).toBe(false);
     expect(gymEventOfferCreateSchema.safeParse({ ...valid, start_date: "2026-12-03" }).success).toBe(false);
-    expect(gymEventOfferCreateSchema.safeParse({ ...valid, image_url: "javascript:alert(1)" }).success).toBe(false);
-    expect(gymEventOfferCreateSchema.safeParse({ ...valid, image_url: "//external.example/image.jpg" }).success).toBe(false);
+    expect(gymEventOfferCreateSchema.safeParse({ ...valid, image_url: "https://example.com/image.jpg" }).success).toBe(false);
   });
 
   it("accepts only known admin actions and valid record IDs", () => {
     expect(gymEventOfferMutationSchema.safeParse({ action: "publish", id: "not-a-uuid" }).success).toBe(false);
     expect(gymEventOfferMutationSchema.safeParse({ action: "publish", id: "7e3140ab-6a3f-4cf2-9b3d-d5cb5604bbf2", status: "published" }).success).toBe(false);
+  });
+
+  it("does not include image data when editing an existing event", () => {
+    const result = buildGymEventOfferChanges({ action: "edit", id: "7e3140ab-6a3f-4cf2-9b3d-d5cb5604bbf2", ...valid }, current, "admin-1", "now");
+    expect(result).toEqual({ ok: true, changes: { title: valid.title, description: valid.description, event_type: valid.event_type, start_date: valid.start_date, end_date: valid.end_date } });
   });
 });
 

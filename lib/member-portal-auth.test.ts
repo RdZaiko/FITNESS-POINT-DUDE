@@ -19,7 +19,7 @@ describe("member dashboard authorization contract", () => {
   it("requires an authenticated user and a valid member profile before rendering dashboard records", () => {
     expect(dashboard).toContain('import { getGymMemberAuthContext } from "@/lib/gym-member-session-auth"');
     expect(dashboard).toContain("const context = await getGymMemberAuthContext()");
-    expect(dashboard).toContain('if (!context) redirect("/member/login")');
+    expect(dashboard).toContain('if (!context) redirect("/member/login?next=%2Fmember")');
     expect(dashboard).toContain('member.status !== "active"');
   });
 });

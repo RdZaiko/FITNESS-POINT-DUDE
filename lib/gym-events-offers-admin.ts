@@ -7,23 +7,15 @@ function isIsoDate(value: string): boolean {
 }
 
 const isoDate = z.string().refine(isIsoDate, "Enter a valid date.");
-const imageUrl = z.string().trim().max(1000).refine((value) => {
-  if (value === "") return true;
-  if (/\s/.test(value)) return false;
-  if (value.startsWith("/") && !value.startsWith("//")) return true;
-  try { return new URL(value).protocol === "https:"; } catch { return false; }
-}, "Enter an HTTPS image URL or a site-relative path.");
-
 const eventFields = {
   title: z.string().trim().min(3).max(120),
   description: z.string().trim().min(1).max(5000),
-  image_url: imageUrl,
   event_type: z.enum(["event", "offer"]),
   start_date: isoDate,
   end_date: isoDate,
 };
 
-export const gymEventOfferDraftSchema = z.object(eventFields).superRefine((value, context) => {
+export const gymEventOfferDraftSchema = z.object(eventFields).strict().superRefine((value, context) => {
   if (value.end_date < value.start_date) {
     context.addIssue({ code: "custom", path: ["end_date"], message: "End date must be on or after the start date." });
   }
@@ -66,8 +58,8 @@ export function buildGymEventOfferChanges(
   now: string,
 ): GymEventOfferActionResult {
   if (action.action === "edit") {
-    const { title, description, image_url, event_type, start_date, end_date } = action;
-    return { ok: true, changes: { title, description, image_url, event_type, start_date, end_date } };
+    const { title, description, event_type, start_date, end_date } = action;
+    return { ok: true, changes: { title, description, event_type, start_date, end_date } };
   }
 
   switch (action.action) {

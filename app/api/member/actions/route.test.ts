@@ -88,6 +88,48 @@ describe("protected member actions API", () => {
     expect(mocks.clearSessionCookie).toHaveBeenCalled();
   });
 
+  it("creates challenge join requests using the member-authenticated RPC and never client-supplied identity", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: [{ request_id: "a5c68336-e5c5-4837-a91d-006bcce42e47", request_status: "pending" }], error: null });
+    const response = await POST(makeRequest({ action: "challenge-join", challengeId: "d8a27f20-912f-4c8d-a73e-2865aa2fc033" }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true, requestStatus: "pending" });
+    expect(mocks.rpc).toHaveBeenCalledWith("request_gym_challenge_join", { p_challenge_id: "d8a27f20-912f-4c8d-a73e-2865aa2fc033" });
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it("does not create a request without the opaque member session or after RPC failure", async () => {
+    mocks.getContext.mockResolvedValueOnce(null);
+    const unauthenticated = await POST(makeRequest({ action: "challenge-join", challengeId: "d8a27f20-912f-4c8d-a73e-2865aa2fc033" }));
+    expect(unauthenticated.status).toBe(401);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "42501" } });
+    const denied = await POST(makeRequest({ action: "challenge-join", challengeId: "d8a27f20-912f-4c8d-a73e-2865aa2fc033" }));
+    expect(denied.status).toBe(403);
+    expect((await denied.json()).error).not.toContain("42501");
+  });
+
+  it("reports an explicitly unavailable approval workflow when the request RPC is not installed", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: {
+      code: "PGRST202",
+      message: "Could not find function request_gym_challenge_join in the schema cache",
+    } });
+    const response = await POST(makeRequest({ action: "challenge-join", challengeId: "d8a27f20-912f-4c8d-a73e-2865aa2fc033" }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: "Challenge join requests are temporarily unavailable while the approval setup is completed.",
+      featureUnavailable: true,
+    });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("request_gym_challenge_join", { p_challenge_id: "d8a27f20-912f-4c8d-a73e-2865aa2fc033" });
+  });
+
+  it("returns a safe conflict when a challenge request already exists", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "23505" } });
+    const response = await POST(makeRequest({ action: "challenge-join", challengeId: "d8a27f20-912f-4c8d-a73e-2865aa2fc033" }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "This challenge request could not be submitted. It may be closed, already requested, or already joined." });
+  });
+
   it("revokes sessions only after password change succeeds and fails safely if revocation fails", async () => {
     mocks.updateUser.mockResolvedValueOnce({ error: { message: "private auth error" } });
     const authFailure = await POST(makeRequest({ action: "change-password", password: "a-new-private-password" }));

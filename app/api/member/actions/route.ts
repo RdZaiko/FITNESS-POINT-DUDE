@@ -5,6 +5,7 @@ import { getIndiaDate } from "@/lib/gym-management";
 import { getGymMemberAuthContext } from "@/lib/gym-member-session-auth";
 import { revokeAllGymMemberSessionsForAuthUser } from "@/lib/gym-member-session";
 import { clearGymMemberSessionCookie } from "@/lib/gym-member-session-cookie";
+import { isMissingFunctionError } from "@/lib/gym-schema-compat";
 
 const MAX_BODY_BYTES = 16_384;
 const actionSchema = z.discriminatedUnion("action", [
@@ -12,6 +13,7 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("attendance-request"), locationAccuracyM: z.number().finite().positive().max(100) }).strict(),
   z.object({ action: z.literal("score-consent"), scoreId: z.string().uuid(), consent: z.boolean() }).strict(),
   z.object({ action: z.literal("challenge-progress"), participantId: z.string().uuid(), progress: z.string().max(1000) }).strict(),
+  z.object({ action: z.literal("challenge-join"), challengeId: z.string().uuid() }).strict(),
   z.object({ action: z.literal("change-password"), password: z.string().min(12).max(128) }).strict(),
 ]);
 
@@ -74,6 +76,27 @@ export async function POST(request: Request) {
         });
         if (error) return failure("Progress could not be saved.", 400);
         break;
+      }
+      case "challenge-join": {
+        const { data, error } = await supabase.rpc("request_gym_challenge_join", {
+          p_challenge_id: parsed.data.challengeId,
+        });
+        if (error && isMissingFunctionError(error, "request_gym_challenge_join")) {
+          return NextResponse.json({
+            error: "Challenge join requests are temporarily unavailable while the approval setup is completed.",
+            featureUnavailable: true,
+          }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        }
+        if (error?.code === "23505") {
+          return failure("This challenge request could not be submitted. It may be closed, already requested, or already joined.", 409);
+        }
+        if (error?.code === "42501") return failure("Your member account is not authorized to request this challenge.", 403);
+        if (error) return failure("The challenge request could not be verified or saved. Please try again later.", 503);
+        const request = Array.isArray(data) ? data[0] : data;
+        if (!request || typeof request.request_id !== "string" || !["pending", "approved", "rejected"].includes(request.request_status)) {
+          return failure("The challenge request could not be verified or saved. Please try again later.", 503);
+        }
+        return NextResponse.json({ success: true, requestStatus: request.request_status }, { headers: { "Cache-Control": "no-store" } });
       }
       case "change-password": {
         const { data, error: sessionError } = await supabase.auth.setSession({

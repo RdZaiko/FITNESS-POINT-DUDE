@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function MemberLoginForm() {
+export function MemberLoginForm({ redirectTo = "/member" }: { redirectTo?: "/member" | "/challenges" }) {
   const router = useRouter();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -27,7 +27,7 @@ export function MemberLoginForm() {
           : "We could not sign you in. Check your registered number and password, or ask the gym administrator for help.");
         return;
       }
-      router.replace("/member"); router.refresh();
+      router.replace(redirectTo); router.refresh();
     } catch { setError("Member sign-in is temporarily unavailable. Please try again later."); }
     finally { setBusy(false); }
   }
